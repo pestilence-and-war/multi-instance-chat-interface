@@ -404,49 +404,6 @@ class GoogleClient(BaseApiClient):
         finally:
             logger.info("GoogleClient send_message_stream_yield finished.")
 
-    # (get_available_models and list_available_models_from_api remain unchanged from your version)
-
-    # --- Model Listing (Using your original, verified functions) ---
-    def list_available_models_from_api(self) -> list:
-        """Helper to fetch models supporting generate_content from the API."""
-        try:
-            available_models = []
-            logger.info("Attempting to fetch available models from Google API...")
-            # Ensure client is initialized
-            if not self.client:
-                logger.error("Google client not initialized.")
-                return self.DEFAULT_MODELS
-
-            fetched_models = self.client.models.list()
-            logger.debug(f"Raw models fetched: {fetched_models}") # More verbose debug
-
-            for m in fetched_models:
-                # Check if model supports the action needed for text generation
-                # Use getattr for safety in case attributes change between versions
-                supported_methods = getattr(m, 'supported_generation_methods', [])
-                supported_actions = getattr(m, 'supported_actions', []) # Check new SDK attribute name too
-
-                # Check against common names for the generation action
-                if "generateContent" in supported_methods or "generateContent" in supported_actions:
-                    # Prefer the display_name if available, otherwise use name
-                    # Remove the "models/" prefix for a cleaner list
-                    model_id = m.name
-                    if model_id.startswith('models/'):
-                         model_id = model_id.split('/')[-1] # Get cleaner name
-
-                    if model_id not in available_models: # Avoid duplicates
-                        available_models.append(model_id)
-
-            if not available_models:
-                logger.warning("Could not find any models supporting generateContent via API. Returning defaults.")
-                return self.DEFAULT_MODELS
-
-            logger.info(f"Available models fetched from API: {available_models}")
-            return available_models
-        except Exception as e:
-            logger.warning(f"Could not fetch models from API, using defaults: {e}", exc_info=True)
-            return self.DEFAULT_MODELS
-
     def get_available_models(self) -> list:
         """Return a list of model identifiers available for this client."""
         # Call the dynamic listing method

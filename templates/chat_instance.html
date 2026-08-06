@@ -26,22 +26,19 @@
             {# Provider selection - needed for initial connection #}
             <div>
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Provider</label>
-                {# Allow selection only if not connected #}
-                {% if not instance.api_client %}
-                <select name="provider" class="mt-1 block w-full py-2 px-3 border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200">
+                <select name="provider" 
+                        hx-post="{{ url_for('connect_instance', instance_id=instance.instance_id) }}"
+                        hx-target="#chat-instance-{{ instance.instance_id }}"
+                        hx-swap="outerHTML"
+                        class="mt-1 block w-full py-2 px-3 border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200">
                     {# Use global providers list from context #}
                     {% for pname in providers %}
-                        {# Pre-select based on class name if loaded but not connected #}
+                        {# Pre-select based on class name #}
                         <option value="{{ pname }}" {% if instance.api_client_class_name and pname in instance.api_client_class_name %}selected{% elif not instance.api_client_class_name and pname == DEFAULT_PROVIDER %}selected{% endif %}>
                             {{ pname }}
                         </option>
                     {% endfor %}
                 </select>
-                {% else %}
-                {# Show connected provider, disable changes #}
-                <input type="text" value="{{ instance.api_client_class_name.replace('Client','') if instance.api_client_class_name else 'N/A' }}"
-                    disabled class="mt-1 block w-full py-2 px-3 text-base border-gray-300 bg-gray-200 sm:text-sm rounded-md cursor-not-allowed dark:bg-gray-700 dark:border-gray-600 dark:text-gray-400">
-                {% endif %}
             </div>
             <div>
                 <label for="model-{{ instance.instance_id }}" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Model</label>
@@ -112,8 +109,8 @@
             </div>
         </div>
 
-        {# Show Connect button ONLY if not connected #}
-        {% if not instance.api_client %}
+        {# Show Connect button ONLY if not connected or has error #}
+        {% if not instance.api_client or instance.connection_error %}
         <button type="button"
                 class="mt-2 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline"
                 hx-post="{{ url_for('connect_instance', instance_id=instance.instance_id) }}"

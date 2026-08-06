@@ -81,7 +81,8 @@ EXCLUDED_FILENAMES = {
 # (These files will be listed in the directory_tree but WILL NOT have an entry
 # in the 'files' dictionary, nor will their content be read).
 BINARY_EXTENSIONS = {
-    '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.svg', '.ico', # Images
+    # '.jpg', '.jpeg', '.png',  # Moved to MANAGED_EXTENSIONS
+    '.gif', '.bmp', '.svg', '.ico', # Images
     '.mp4', '.mp3', '.avi', '.mov', '.webm', # Media
     '.pdf', '.docx', '.xlsx', '.pptx', # Documents
     '.exe', '.dll', '.so', '.dylib', '.o', '.a', '.class', '.pyc', '.pyd', # Binaries/Compiled
@@ -127,6 +128,7 @@ INCLUDE_CONTENT_FOR_SPECIFIC_FILENAMES = {
 # Useful for large static assets (like minified JS libraries, bundled CSS) that you want
 # the LLM to know exist, but whose source you don't need to manage or diff.
 MANAGED_EXTENSIONS = {
+    '.jpg', '.jpeg', '.png', # Enabled for vision-enabled agents to 'see' file existence
     '.min.js', '.bundle.js', '.css.map', '.js.map', # Example minified/bundled/map files
     '.gguf', '.pth', '.onnx', '.safetensors', '.tflite', '.h5', '.keras', '.model', '.bin' # AI Models
 }

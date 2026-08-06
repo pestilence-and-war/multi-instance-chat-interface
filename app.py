@@ -26,6 +26,58 @@ app.secret_key = os.getenv("FLASK_SECRET_KEY", os.urandom(24))
 
 # --- Project Root Configuration ---
 CONFIG_FILE = "project_config.json"
+# Default workspace for project navigation
+WORKSPACE_DIR = os.environ.get("WORKSPACE_ROOT", r"C:\sandboxedWorkSpaces")
+monitor_process = None
+
+@app.route('/api/workspace/list', methods=['GET'])
+def list_workspace_projects():
+    """Lists subdirectories in the workspace for the navigation dropdown."""
+    try:
+        if not os.path.exists(WORKSPACE_DIR):
+            os.makedirs(WORKSPACE_DIR, exist_ok=True)
+            
+        projects = [d for d in os.listdir(WORKSPACE_DIR) if os.path.isdir(os.path.join(WORKSPACE_DIR, d))]
+        projects.sort()
+        
+        # Get the current root to mark as selected
+        current_root = os.environ.get("CODEBASE_DB_PATH", "").replace("\\", "/")
+        
+        html = '<option value="">-- Select Project --</option>'
+        for p in projects:
+            full_path = os.path.join(WORKSPACE_DIR, p).replace("\\", "/")
+            # Compare normalized paths
+            is_selected = "selected" if full_path.lower() == current_root.lower() else ""
+            html += f'<option value="{full_path}" {is_selected}>{p}</option>'
+        return html
+    except Exception as e:
+        return f'<option value="">Error: {str(e)}</option>'
+
+@app.route('/api/workspace/create', methods=['POST'])
+def create_workspace_project():
+    """Creates a new folder in the workspace and refreshes the list."""
+    new_name = request.form.get('new_project_name', '').strip()
+    if not new_name:
+        return "<span class='text-red-500'>Name required.</span>", 400
+        
+    # Basic sanitization
+    new_name = "".join(c for c in new_name if c.isalnum() or c in (' ', '-', '_')).strip()
+    if not new_name:
+        return "<span class='text-red-500'>Invalid name.</span>", 400
+        
+    target_path = os.path.join(WORKSPACE_DIR, new_name)
+    try:
+        if os.path.exists(target_path):
+            return f"<span class='text-red-500'>'{new_name}' already exists.</span>", 409
+            
+        os.makedirs(target_path)
+        
+        # Trigger refresh of the select dropdown via HX-Trigger header
+        resp = Response(f"<span class='text-green-500'>Created {new_name}</span>")
+        resp.headers['HX-Trigger'] = 'refreshProjectList'
+        return resp
+    except Exception as e:
+        return f"<span class='text-red-500'>Error: {str(e)}</span>", 500
 
 def load_project_root():
     """Loads the target project root from config file if available."""
@@ -115,56 +167,139 @@ def set_project_root():
 
 @app.route('/project/build-db', methods=['POST'])
 def build_project_db():
+    # Return the UI-blocking modal template
+    modal_html = """
+    <div id="db-build-modal" class="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
+        <div class="bg-gray-800 border border-gray-700 text-white rounded-lg shadow-2xl max-w-2xl w-full p-6 relative">
+            <h3 class="text-lg font-bold mb-4 flex items-center gap-2">
+                <span class="animate-spin inline-block w-4 h-4 border-2 border-t-transparent border-purple-500 rounded-full"></span>
+                Rebuilding Codebase Database
+            </h3>
+            <p class="text-sm text-gray-400 mb-4">Please wait while the indexer scans the project files. The chat interface is temporarily locked.</p>
+            
+            <div id="db-build-terminal" class="bg-black text-green-400 font-mono p-4 rounded h-72 overflow-y-auto text-xs leading-relaxed border border-gray-950">
+                <div id="db-build-terminal-log">Initializing build pipeline...<br></div>
+            </div>
+            
+            <div class="mt-4 flex justify-between items-center">
+                <span id="db-build-modal-status" class="text-xs text-gray-400">Status: Running...</span>
+                <button id="db-build-modal-close" disabled class="bg-gray-600 cursor-not-allowed opacity-50 text-white font-bold py-2 px-4 rounded text-sm focus:outline-none" onclick="document.getElementById('db-build-modal').remove()">
+                    Building...
+                </button>
+            </div>
+
+            <script>
+                (function() {
+                    const terminal = document.getElementById('db-build-terminal');
+                    const log = document.getElementById('db-build-terminal-log');
+                    const status = document.getElementById('db-build-modal-status');
+                    const closeBtn = document.getElementById('db-build-modal-close');
+                    
+                    const evtSource = new EventSource('/project/build-db/stream');
+                    
+                    evtSource.onmessage = function(event) {
+                        try {
+                            const data = JSON.parse(event.data);
+                            if (data.type === 'log') {
+                                log.innerHTML += data.content + '<br>';
+                                terminal.scrollTop = terminal.scrollHeight;
+                            } else if (data.type === 'finish') {
+                                evtSource.close();
+                                status.textContent = 'Status: Complete!';
+                                status.className = 'text-xs text-green-400 font-bold';
+                                closeBtn.removeAttribute('disabled');
+                                closeBtn.className = 'bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm cursor-pointer';
+                                closeBtn.textContent = 'Done';
+                                const statusEl = document.getElementById('db-build-status');
+                                if (statusEl) statusEl.innerHTML = '<span class="text-green-500 font-semibold">Database ready</span>';
+                            } else if (data.type === 'error') {
+                                evtSource.close();
+                                status.textContent = 'Status: Failed!';
+                                status.className = 'text-xs text-red-400 font-bold';
+                                closeBtn.removeAttribute('disabled');
+                                closeBtn.className = 'bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded text-sm cursor-pointer';
+                                closeBtn.textContent = 'Close';
+                                const statusEl = document.getElementById('db-build-status');
+                                if (statusEl) statusEl.innerHTML = '<span class="text-red-500 font-semibold">Database build failed</span>';
+                            }
+                        } catch (e) {
+                            console.error('SSE Error:', e);
+                        }
+                    };
+                    
+                    evtSource.onerror = function(err) {
+                        console.error('SSE connection error:', err);
+                        evtSource.close();
+                        log.innerHTML += '<span class="text-red-500">Connection error. Check backend logs.</span><br>';
+                        status.textContent = 'Status: Connection Lost';
+                        status.className = 'text-xs text-red-500';
+                        closeBtn.removeAttribute('disabled');
+                        closeBtn.className = 'bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded text-sm cursor-pointer';
+                        closeBtn.textContent = 'Close';
+                    };
+                })();
+            </script>
+        </div>
+    </div>
+    """
+    return modal_html
+
+@app.route('/project/build-db/stream')
+def build_project_db_stream():
     target_root = os.environ.get("CODEBASE_DB_PATH", os.getcwd())
     app_dir = os.path.dirname(os.path.abspath(__file__))
     
-    # --- Step 1: Ensure venv exists ---
-    venv_script = os.path.join(app_dir, 'venv_setup.py')
-    print(f"Ensuring venv for {target_root} using {venv_script}...")
-    try:
-        venv_result = subprocess.run(
-            [sys.executable, venv_script, target_root],
-            cwd=app_dir,
-            capture_output=True,
-            text=True,
-            check=True
-        )
-        print("Venv Setup Output:", venv_result.stdout)
-    except Exception as e:
-        print(f"Warning: Venv setup failed: {e}")
-        # We continue anyway, but the build might fail or use global python
-
-    # --- Step 2: Build Database ---
-    script_path = os.path.join(app_dir, 'build_code_db.py')
-    print(f"Building DB for {target_root} using {script_path}...")
-    
-    # Release any existing locks
+    # 1. Reset database connections first to free the file lock
     try:
         _CodebaseManager.reset_connections()
     except Exception as e:
         print(f"Warning: Failed to reset codebase manager connections before build: {e}")
 
+    # 2. Run venv setup
+    venv_script = os.path.join(app_dir, 'venv_setup.py')
     try:
-        # Run the build script
-        # We set cwd to app_dir to ensure any local imports in the script works (if any)
-        # But we pass target_root as the argument.
-        result = subprocess.run(
-            [sys.executable, script_path, target_root], 
-            cwd=app_dir,
-            capture_output=True, 
-            text=True, 
-            check=True,
-            timeout=120 # Prevent hanging indefinitely
-        )
-        print("DB Build Output:", result.stdout)
-        return f"<span class='text-green-500'>Database built successfully! ({len(result.stdout)} chars output)</span>"
-    except subprocess.TimeoutExpired:
-        return f"<span class='text-red-500'>Build Timed Out (> 120s). Check server logs.</span>", 504
-    except subprocess.CalledProcessError as e:
-        print("DB Build Error:", e.stderr)
-        return f"<span class='text-red-500'>Build Failed: {e.stderr[:200]}...</span>", 500
+        subprocess.run([sys.executable, venv_script, target_root], cwd=app_dir, check=True)
     except Exception as e:
-        return f"<span class='text-red-500'>Error: {e}</span>", 500
+        print(f"Venv setup failed: {e}")
+
+    script_path = os.path.join(app_dir, 'build_code_db.py')
+
+    @stream_with_context
+    def generate_build_logs():
+        try:
+            # Start the python DB build script as a subprocess
+            process = subprocess.Popen(
+                [sys.executable, script_path, target_root],
+                cwd=app_dir,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1
+            )
+            
+            # Read stdout line by line
+            while True:
+                line = process.stdout.readline()
+                if not line:
+                    if process.poll() is not None:
+                        break
+                    continue
+                # Yield log line as SSE message
+                clean_line = line.strip()
+                if clean_line:
+                    yield f"data: {json.dumps({'type': 'log', 'content': clean_line})}\n\n"
+            
+            return_code = process.wait()
+            if return_code == 0:
+                yield f"data: {json.dumps({'type': 'finish', 'content': 'success'})}\n\n"
+            else:
+                yield f"data: {json.dumps({'type': 'error', 'content': f'Process exited with status code {return_code}'})}\n\n"
+                
+        except Exception as e:
+            yield f"data: {json.dumps({'type': 'error', 'content': str(e)})}\n\n"
+
+    headers = {'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache'}
+    return Response(generate_build_logs(), headers=headers)
 
 @app.route('/')
 def index():
@@ -243,7 +378,7 @@ def get_chat_instance(instance_id):
 # ...
 @app.route('/chat/<instance_id>/close', methods=['DELETE'])
 def close_chat_instance(instance_id):
-    removed = chat_manager.remove_instance(instance_id)
+    removed = chat_manager.remove_instance(instance_id, delete_file=True)
     if removed: return "", 200
     else: return "Instance not found", 404
 
@@ -488,6 +623,52 @@ def save_edited_context(instance_id):
     chat_manager.save_instance_state(instance)
     return render_template('partials/status_update.html', message="Context edited and saved.", instance_id=instance_id)
 
+@app.route('/chat/<instance_id>/auto-rename', methods=['POST'])
+def auto_rename_chat(instance_id):
+    """Summarizes the chat so far and renames the instance automatically."""
+    instance = chat_manager.get_instance(instance_id)
+    if not instance or len(instance.chat_history) < 1:
+        return jsonify({"status": "skipped"})
+    
+    # Only auto-rename if it still has the default "Chat-XXXX" name
+    if not instance.name.startswith("Chat-"):
+        return jsonify({"status": "skipped", "reason": "already renamed"})
+
+    try:
+        # Construct a simple prompt for summarization
+        first_msg = instance.chat_history[0].get('content', '')[:500]
+        prompt = f"Summarize this chat topic in 2-3 words for a short tab title. Only return the title, no quotes or period.\n\nTopic: {first_msg}"
+        
+        # We use the instance's own client if possible to keep it simple
+        if not instance.api_client:
+             return jsonify({"status": "error", "message": "No API client connected"})
+             
+        # Non-streaming call for summary
+        # We create a dummy stop event
+        stop_evt = threading.Event()
+        gen = instance.api_client.send_message_stream_yield(
+            messages=[{"role": "user", "content": prompt}],
+            config={"model": instance.selected_model, "temperature": 0.3},
+            stop_event=stop_evt
+        )
+        
+        summary = ""
+        for msg_type, content in gen:
+            if msg_type in ('chunk', 'finish'):
+                summary += content
+            if msg_type == 'error':
+                return jsonify({"status": "error", "message": content})
+
+        new_name = summary.strip().strip('"').strip("'").strip('.')
+        if new_name:
+            instance.name = new_name
+            chat_manager.save_instance_state(instance_id)
+            return jsonify({"status": "success", "new_name": new_name})
+        
+        return jsonify({"status": "error", "message": "Empty summary"})
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)})
+
 @app.route('/chat/<instance_id>/save_persona', methods=['POST'])
 def save_persona(instance_id):
     instance = chat_manager.get_instance(instance_id)
@@ -516,7 +697,7 @@ def save_persona(instance_id):
             temp, top_p, thinking = 0.7, 0.95, True
 
         # Get currently registered tools
-        tools = list(instance.tool_manager.registered_tools.keys())
+        tools = list(instance.tool_manager.active_tools.keys())
 
         persona_dict = {
             "persona_name": persona_name,
@@ -603,8 +784,21 @@ def connect_instance(instance_id):
     provider_name = request.form.get('provider')
     model_name = request.form.get('model')
     try:
+        from chat_manager import API_CLIENT_CLASSES
+        client_class = API_CLIENT_CLASSES.get(provider_name)
+        target_class_name = client_class.__name__ if client_class else None
+        
+        # If changing provider, clear the previous model so it defaults to the new provider's model
+        if current_class := instance.api_client_class_name:
+            if current_class != target_class_name:
+                instance.selected_model = ""
+                
         instance.connect_api_client(provider_name)
-        instance.selected_model = model_name
+        
+        # Only set custom model if it is in the new provider's available list
+        if model_name and model_name in instance.available_models_list:
+            instance.selected_model = model_name
+            
         chat_manager.save_instance_state(instance_id)
         instance.connection_error = None
     except Exception as e:
@@ -690,7 +884,7 @@ def register_tool_route_manual(instance_id):
              status_message = f"Error checking module '{module_path}': {e}"
              is_error = True
         if not is_error:
-            success = instance.register_tool_from_config(name=tool_name, module_path=module_path, function_name=function_name)
+            success = instance.register_tool(name=tool_name, module_path=module_path, function_name=function_name)
             if success:
                 chat_manager.save_instance_state(instance_id)
                 status_message = f"Tool '{tool_name}' registered manually."

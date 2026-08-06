@@ -77,17 +77,22 @@ class ChatManager:
         )
         return sorted_instances
 
-    def get_all_instance_ids(self): # This method is now used less
-        return list(self.instances.keys())
-
     def get_all_instance_ids(self):
         return list(self.instances.keys())
 
-    def remove_instance(self, instance_id):
+    def remove_instance(self, instance_id, delete_file=False):
         instance = self.instances.pop(instance_id, None)
         if instance:
             instance.stop_generation()
             print(f"Removed instance: {instance_id}")
+            if delete_file:
+                filepath = os.path.join(self.save_dir, f"{instance_id}.json")
+                if os.path.exists(filepath):
+                    try:
+                        os.remove(filepath)
+                        print(f"Deleted session file: {filepath}")
+                    except Exception as e:
+                        print(f"Error deleting session file {filepath}: {e}")
         return instance is not None
 
     def save_instance_state(self, instance_id):

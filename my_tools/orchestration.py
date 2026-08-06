@@ -116,7 +116,7 @@ def delegate_task(persona_name: str, task_description: str, instance=None) -> st
         return json.dumps({"status": "error", "message": str(e)})
     finally:
         if spec_instance:
-            chat_manager.remove_instance(spec_instance.instance_id)
+            chat_manager.remove_instance(spec_instance.instance_id, delete_file=True)
 
 def develop_project_strategy(objective: str, instance=None) -> str:
     """
