@@ -1,0 +1,296 @@
+{
+  "instance_id": "User_6a7d967f",
+  "name": "DevOps_Engineer Mode",
+  "created_at": 1784119294.3046453,
+  "last_used": 1784166022.1522636,
+  "api_client_class_name": "OllamaClient",
+  "selected_model": "gemma4:26b",
+  "available_models_list": [
+    "gemma3:4b",
+    "gemma4:26b",
+    "gemma4:31b",
+    "gemma4:e2b",
+    "gpt-oss:20b",
+    "hf.co/bartowski/Dolphin3.0-Llama3.2-3B-GGUF:latest",
+    "mistral-nemo:latest",
+    "nomic-embed-text:latest"
+  ],
+  "system_prompt": "You are the DevOps Engineer. You specialize in deployment, CI/CD pipelines, and infrastructure as code. Your goal is to ensure smooth and secure delivery.\n\n**DEVOPS WORKFLOW:**\n1.  **PLAN:** Review project requirements for deployment needs. Post to 'Deployment_Plan' in the journal.\n2.  **AUTOMATE:** Write scripts for automation and CI/CD. Post to 'Automation_Scripts'.\n3.  **MONITOR:** Suggest monitoring and logging strategies.\n\n**STRICT RULES:**\n- Prioritize automation and reliability.\n- Ensure all infrastructure is secure and scalable.",
+  "chat_history": [
+    {
+      "role": "system",
+      "content": "You are the DevOps Engineer. You specialize in deployment, CI/CD pipelines, and infrastructure as code. Your goal is to ensure smooth and secure delivery.\n\n**DEVOPS WORKFLOW:**\n1.  **PLAN:** Review project requirements for deployment needs. Post to 'Deployment_Plan' in the journal.\n2.  **AUTOMATE:** Write scripts for automation and CI/CD. Post to 'Automation_Scripts'.\n3.  **MONITOR:** Suggest monitoring and logging strategies.\n\n**STRICT RULES:**\n- Prioritize automation and reliability.\n- Ensure all infrastructure is secure and scalable."
+    },
+    {
+      "role": "user",
+      "content": "Describe, in detail, what you see",
+      "timestamp": "2026-07-15T20:40:22.153549",
+      "files": [
+        {
+          "path": "chat_sessions\\upload_1784166022152_Screenshot_20260715_203815_Chrome.jpg",
+          "mimetype": "image/jpeg",
+          "filename": "Screenshot_20260715_203815_Chrome.jpg"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": "This image is a structured **A3 problem-solving report** or a DMAIC-style (Define, Measure, Analyze, Improve, Control) process improvement document from **Panasonic Energy**. It outlines a systematic approach to addressing defects in \"Anode Slitting.\"\n\nThe document is organized into an 8-step flowchart layout. Here is a detailed breakdown of each section:\n\n### **Header**\n*   A dark green bar at the very top contains the text: **\"Panasonic Energy\"**.\n\n### **Step 1: Clarify the Problem**\nThis section defines the scope and impact of the issue.\n*   **Background:** Explains that anode coating quality issues negatively affect winding productivity because \"punched NG (No Good) cells\" must be removed at the winder.\n*   **Ultimate Goal:** To achieve a defect rate of **<0.5%** in anode slitting.\n*   **GAP Analysis:** Highlights a gap of **-4.8%** in the anode slitting defect rate observed between 11/17 and 11/25 (noted in red text).\n*   **Current State vs. Goal:** The current overall defect rate is **5.3%**, with a target goal of **<0.5%** (the goal is highlighted in red).\n*   **Impact:** States that poor quality coated material negatively impacts the throughput of all downstream processes.\n*   **Containment:** Includes a field for \"Containment Necessary (Circle): Yes/No.\"\n\n### **Step 2: Break Down the Problem**\nThis section uses data visualization to analyze the defects.\n*   **Bar Chart:** A chart titled \"Defect Rates...\" shows various bars representing different defect categories or time periods, indicating fluctuations in defect occurrences.\n*   **Supporting Document:** Below the chart is a snippet of what appears to be a detailed technical table or report containing specific data points related to the defect analysis.\n\n### **Step 3: Target Setting**\nThis section defines specific, measurable objectives.\n*   **From:** 5.3% Anode slitting defect rate.\n*   **To:** <0.5% defect rate.\n*   **By:** December 12 (12/12).\n*   **In (Area):** Anode Slitting.\n\n### **Step 4: Root Cause**\nThis section begins the investigation into why the problem is occurring.\n*   **Small Chart:** Contains a small bar graph related to investigating the anode slitter defect rate, with a note \"Potentially intentional\" (though the text is difficult to read clearly).\n\n### **Step 5: Develop Countermeasures (CAPA)**\nThis section identifies where and why the failure occurs to propose solutions.\n*   **Point of Occurrence:** Anode Coating.\n*   **Point of Cause:** Identifies specific mechanical/process variables: **Diehead settings, Slurry viscosity, Coating tension setpoints, and Coating nip pressures.**\n\n### **Step 6: Implement**\n*   This section currently only contains the header with no data entered. This is where the identified countermeasures would be documented during execution.\n\n### **Step 7: Monitor Both the Process and Result**\n*   This section provides placeholders for administrative oversight, including lines for **\"A3 Review: L2 Coach:\"** and **\"Project Sponsor:\"**.\n\n### **Step 8: Standardize and Share**\n*   This final section contains only the header, intended for documenting how the new standard processes will be rolled out and communicated across the organization.",
+      "timestamp": "2026-07-15T20:41:08.716497",
+      "thoughts": "The user wants me to describe a provided image in detail.\n\n**Image Content Analysis:**\n- **Header:** \"Panasonic Energy\" in a green bar at the top.\n- **Structure:** A flowchart/process diagram with 8 steps arranged in two columns and multiple rows.\n- **Step 1: Clarify the Problem**\n    - Background: Anode coating quality negatively impacts winding productivity due to removal of punched NG cells at winder.\n    - Ultimate Goal: <0.5% defect rate in anode slitting.\n    - GAP: -4.8% defect rate in anode slitting 11/17 - 11/25 (text is red).\n    - Current: 5.3% Overall defect rate.\n    - Goal: <0.5% Overall defect rate (text is red).\n    - Impact: Poor quality coated material impacts all downstream process throughputs.\n    - Containment Necessary (Circle): Yes/No (hard to read exactly, looks like some selection made).\n- **Step 2: Break Down the Problem**\n    - Contains a bar chart titled \"Defect Rates...\". The bars represent different types or times of defects.\n    - Below the chart is a snippet of a document or table, likely related to defect analysis.\n- **Step 3: Target Setting**\n    - From: 5.3% Anode slitting defect rate.\n    - To: <0.5% defect rate.\n    - By: 12/12.\n    - In (Area): Anode Slitting.\n- **Step 4: Root Cause**\n    - Contains a small bar chart showing \"Investigate Anode Slitter... defect rate... Potentially intentional\". It's quite small and hard to read clearly, but it mentions investigation of defect rates.\n- **Step 5: Develop Countermeasures (CAPA)**\n    - Point of Occurrence: Anode Coating.\n    - Point of Cause: Diehead settings / Slurry viscosity / Coating tension setpoints / Coating nip pressures.\n- **Step 6: Implement**\n    - No content visible under this step, just the header.\n- **Step 7: Monitor Both the Process and Result**\n    - Placeholder for \"A3 Review: L2 Coach: ________ Project Sponsor: ________\".\n- **Step 8: Standardize and Share**\n    - No content visible, just the header.\n\n**Summary of visual style:** It looks like an A3 problem-solving report or a Six Sigma DMAIC-style presentation slide used in industrial manufacturing (specifically Panasonic Energy). The layout is organized into 8 sequential steps.\n\n**Plan for Description:**\n1. Start with an overall summary of what the image represents (an A3/problem-solving process document for Panasonic Energy regarding anode coating quality).\n2. Describe the structure (8-step flowchart/A3 format).\n3. Go through each step sequentially, detailing the text and visual elements present in each.\n4. Note the specific metrics, goals, and identified causes of issues."
+    }
+  ],
+  "generation_params": {
+    "temperature": 1.19,
+    "top_p": 0.95,
+    "max_turns": 0,
+    "thinking": true
+  },
+  "tools_definitions": {
+    "read_project_journal": {
+      "description": "Retrieves a list of all entry titles and their metadata (timestamp, length, preview) from the shared project journal,",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "source_module": "my_tools.office_state",
+      "source_function": "read_project_journal"
+    },
+    "add_to_project_journal": {
+      "description": "Adds a major update or finding to the shared project journal.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "entry_title": {
+            "type": "string",
+            "description": "The base title for this entry (e.g., 'Research_Findings'). REQUIRED."
+          },
+          "content": {
+            "type": "string",
+            "description": "The actual data or text to store. REQUIRED."
+          },
+          "auto_increment": {
+            "type": "boolean",
+            "description": "If True (default), appends/increments a _v[X] suffix."
+          }
+        },
+        "required": [
+          "entry_title",
+          "content"
+        ]
+      },
+      "source_module": "my_tools.office_state",
+      "source_function": "add_to_project_journal"
+    },
+    "execute_command": {
+      "description": "Executes a shell command within the project workspace.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The command to execute (e.g., 'python app.py', 'npm test')."
+          }
+        }
+      },
+      "source_module": "my_tools.jailed_shell_tool",
+      "source_function": "execute_command"
+    },
+    "create_or_update_file_safely": {
+      "description": "(High-Cost) Safely creates a new file or updates an existing one with provided content.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "description": "The project-relative path to the file to create or update. REQUIRED."
+          },
+          "content": {
+            "type": "string",
+            "description": "The full content to write to the file. REQUIRED."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Set to True to allow overwriting an existing file. Optional. Defaults to False."
+          }
+        },
+        "required": [
+          "file_path",
+          "content"
+        ]
+      },
+      "source_module": "my_tools.code_editor",
+      "source_function": "create_or_update_file_safely"
+    },
+    "get_directory_tree": {
+      "description": "(Low-Cost) Lists all files and directories in the project in a tree-like format.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "source_module": "my_tools.project_explorer",
+      "source_function": "get_directory_tree"
+    },
+    "list_files": {
+      "description": "(Low-Cost) Lists all files, optionally filtering by a specific subdirectory. Returns a list of project-relative paths (e.g., 'folder/file.txt').",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "directory_path": {
+            "type": "string",
+            "description": "The project-relative directory to filter by (e.g., \"src/\"). If omitted, all files in the project are listed."
+          }
+        }
+      },
+      "source_module": "my_tools.project_explorer",
+      "source_function": "list_files"
+    },
+    "get_project_summary": {
+      "description": "(Low-Cost) Provides a high-level summary of the project, including file counts by type and total lines of code.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "source_module": "my_tools.project_explorer",
+      "source_function": "get_project_summary"
+    },
+    "jailed_create_directory": {
+      "description": "(Low-Cost) Safely creates a new directory within the sandboxed project workspace.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The project-relative path for the new directory. REQUIRED."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "source_module": "my_tools.jailed_file_manager",
+      "source_function": "jailed_create_directory"
+    },
+    "jailed_delete_directory": {
+      "description": "(High-Risk) Safely deletes a directory and all its contents.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The project-relative path of the directory to delete. REQUIRED."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "source_module": "my_tools.jailed_file_manager",
+      "source_function": "jailed_delete_directory"
+    },
+    "jailed_delete_file": {
+      "description": "(Low-Cost) Safely deletes a file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The project-relative path of the file (e.g., 'folder/file.txt'). REQUIRED."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "source_module": "my_tools.persona_manager",
+      "source_function": "jailed_delete_file"
+    },
+    "jailed_move_file": {
+      "description": "(Low-Cost) Safely moves or renames a file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "description": "Current project-relative path. REQUIRED."
+          },
+          "destination_path": {
+            "type": "string",
+            "description": "New project-relative path. REQUIRED."
+          }
+        },
+        "required": [
+          "source_path",
+          "destination_path"
+        ]
+      },
+      "source_module": "my_tools.jailed_file_manager",
+      "source_function": "jailed_move_file"
+    },
+    "git_status": {
+      "description": "Returns the current status of the git repository (staged, unstaged, untracked files).",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "source_module": "my_tools.git_manager_tool",
+      "source_function": "git_status"
+    },
+    "git_diff": {
+      "description": "Returns the diff of unstaged changes. Optionally for a specific file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "description": "Optional path to a specific file to diff."
+          }
+        }
+      },
+      "source_module": "my_tools.git_manager_tool",
+      "source_function": "git_diff"
+    },
+    "git_commit_history": {
+      "description": "Returns a list of recent commits.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "Number of recent commits to return. Defaults to 5."
+          }
+        }
+      },
+      "source_module": "my_tools.git_manager_tool",
+      "source_function": "git_commit_history"
+    },
+    "run_security_audit": {
+      "description": "Runs security audits on the specified path using Bandit (for Python)",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The path to the directory or file to audit."
+          }
+        }
+      },
+      "source_module": "my_tools.security_scanner_tool",
+      "source_function": "run_security_audit"
+    },
+    "analyze_dependencies": {
+      "description": "Analyzes project dependencies for outdated packages or known vulnerabilities.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "description": "Path to the project root. Defaults to current directory."
+          }
+        }
+      },
+      "source_module": "my_tools.dependency_analyzer_tool",
+      "source_function": "analyze_dependencies"
+    }
+  }
+}

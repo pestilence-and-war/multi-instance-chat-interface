@@ -1,34 +1,40 @@
+# chat_manager.py
 from chat_instance import ChatInstance
 import os
 import json
 import time
+import collections
+import logging
 import api_clients
+from db_session import db_session_manager
+
+logger = logging.getLogger(__name__)
 
 # --- Registry ---
-
 API_CLIENT_CLASSES = {
     "OpenRouter": api_clients.openrouter_client.OpenRouterClient,
     "Google": api_clients.google_client.GoogleClient,
     "Ollama": api_clients.ollama_client.OllamaClient,
-    # "OpenAI": openai_client.OpenAIClient,
 }
 DEFAULT_PROVIDER = "Google"
-# --- End Registry ---
 
-import collections
+# Global Local GPU Resource Scheduler for Ollama / Local VRAM models
+# Ensures local LLM turns execute sequentially or swap KV cache cleanly
+local_gpu_lock = collections.defaultdict(threading.Lock if 'threading' in globals() else lambda: None)
+import threading
+local_gpu_lock = threading.Lock()
+
 
 class ChatManager:
     def __init__(self, save_dir="chat_sessions"):
         self.instances = {} # {instance_id: ChatInstance}
         self.save_dir = save_dir
-        # Thread-safe buffer for global telemetry events
-        self.telemetry_buffer = collections.deque(maxlen=100) 
+        self.telemetry_buffer = collections.deque(maxlen=100)
         if not os.path.exists(save_dir):
             os.makedirs(save_dir)
 
     def broadcast_telemetry(self, agent_name, event_type, content):
         """Adds a telemetry event to the global buffer."""
-        # Format the event
         event = {
             "agent": agent_name,
             "type": event_type,
@@ -37,45 +43,39 @@ class ChatManager:
         }
         self.telemetry_buffer.append(event)
 
-    def create_instance(self, provider_name=None, api_key=None, caller="User"):
+    def create_instance(self, provider_name=None, api_key=None, caller="User", name=None):
         provider_name = provider_name or DEFAULT_PROVIDER
         client_class = API_CLIENT_CLASSES.get(provider_name)
 
         if not client_class:
-             print(f"Error: Provider '{provider_name}' not found.")
-             return None # Or raise error
+             logger.error(f"Provider '{provider_name}' not found.")
+             return None
 
-        # If API key not provided, try loading from environment
         if not api_key:
              env_var_name = f"{provider_name.upper().replace('CLIENT','').replace('.','_')}_API_KEY"
              api_key = os.getenv(env_var_name)
-             if not api_key:
-                  print(f"Warning: API Key for {provider_name} not provided and not found in env var {env_var_name}.")
-                  # Allow creating instance without connection? Or fail? Let's allow for now.
-                  # return None # Fail if key is absolutely required immediately
 
-        instance = ChatInstance(api_client_class=client_class, api_key=api_key, caller=caller)
+        instance = ChatInstance(api_client_class=client_class, api_key=api_key, caller=caller, name=name)
         self.instances[instance.instance_id] = instance
-        print(f"Created instance: {instance.instance_id} with {provider_name if instance.api_client else 'NO Connection'}")
+        self.save_instance_state(instance.instance_id)
+        logger.info(f"Created instance: {instance.instance_id} ({provider_name})")
         return instance
 
     def get_instance(self, instance_id) -> ChatInstance | None:
         return self.instances.get(instance_id)
-    
+
     def get_all_instances_sorted(self) -> list[ChatInstance]:
         """
-        Returns a list of all chat instances, sorted by created_at time descending.
+        Returns all chat instances sorted by last_used descending.
         """
         if not self.instances:
             return []
         
-        # Sort by 'created_at' if it exists, otherwise fallback to last_used
-        sorted_instances = sorted(
+        return sorted(
             self.instances.values(), 
-            key=lambda instance: getattr(instance, 'created_at', instance.last_used), 
+            key=lambda inst: getattr(inst, 'last_used', 0.0), 
             reverse=True
         )
-        return sorted_instances
 
     def get_all_instance_ids(self):
         return list(self.instances.keys())
@@ -84,51 +84,37 @@ class ChatManager:
         instance = self.instances.pop(instance_id, None)
         if instance:
             instance.stop_generation()
-            print(f"Removed instance: {instance_id}")
+            logger.info(f"Removed instance from memory: {instance_id}")
             if delete_file:
-                filepath = os.path.join(self.save_dir, f"{instance_id}.json")
-                if os.path.exists(filepath):
-                    try:
-                        os.remove(filepath)
-                        print(f"Deleted session file: {filepath}")
-                    except Exception as e:
-                        print(f"Error deleting session file {filepath}: {e}")
+                db_session_manager.delete_session(instance_id)
+                logger.info(f"Deleted SQLite session state for: {instance_id}")
         return instance is not None
 
     def save_instance_state(self, instance_id):
-         instance = self.get_instance(instance_id)
-         if not instance:
-             print(f"Save failed: Instance {instance_id} not found.")
-             return None
+        instance = self.get_instance(instance_id)
+        if not instance:
+            logger.warning(f"Save failed: Instance {instance_id} not found.")
+            return None
 
-         try:
-             state = instance.get_state()
-             filename = os.path.join(self.save_dir, f"{instance_id}.json")
-             with open(filename, 'w', encoding='utf-8') as f:
-                 json.dump(state, f, indent=2)
-             print(f"Saved instance {instance_id} to {filename}")
-             return filename
-         except Exception as e:
-             print(f"Error saving instance {instance_id}: {e}")
-             return None
-
-    def load_instance_state(self, filename):
         try:
-            filepath = os.path.join(self.save_dir, filename)
-            if not os.path.exists(filepath):
-                print(f"Load failed: File not found {filepath}")
+            db_session_manager.save_session_meta(instance)
+            db_session_manager.save_messages(instance_id, instance.chat_history)
+            return instance_id
+        except Exception as e:
+            logger.error(f"Error saving instance {instance_id} to SQLite: {e}", exc_info=True)
+            return None
+
+    def load_instance_state(self, instance_id):
+        try:
+            state = db_session_manager.load_session_state(instance_id)
+            if not state:
                 return None
 
-            with open(filepath, 'r', encoding='utf-8') as f:
-                state = json.load(f)
-
-            # Use the factory method on ChatInstance
             instance = ChatInstance.from_state(state, API_CLIENT_CLASSES)
 
-            # Attempt to reconnect if not connected
+            # Reconnect client if needed
             if not instance.api_client and instance.api_client_class_name:
                 client_class = None
-                # Map class name back to provider key
                 for provider_name, cls in API_CLIENT_CLASSES.items():
                     if cls.__name__ == instance.api_client_class_name:
                         client_class = cls
@@ -136,34 +122,30 @@ class ChatManager:
                 if client_class:
                     env_var_name = f"{provider_name.upper().replace('CLIENT','').replace('.','_')}_API_KEY"
                     api_key = os.getenv(env_var_name)
-                    if api_key:
-                        print(f"Reconnecting loaded instance {instance.instance_id} with {provider_name}")
+                    if api_key or provider_name == "Ollama":
                         instance.connect(client_class, api_key)
-                    else:
-                        print(f"No API key found in env for {provider_name}, cannot reconnect {instance.instance_id}")
-                else:
-                    print(f"Client class {instance.api_client_class_name} not found in registry for {instance.instance_id}")
 
-            if instance.instance_id in self.instances:
-                print(f"Warning: Overwriting existing instance {instance.instance_id} in memory.")
             self.instances[instance.instance_id] = instance
-            print(f"Loaded instance {instance.instance_id} from {filename}")
+            logger.info(f"Loaded instance {instance.instance_id} from SQLite database.")
             return instance
         except Exception as e:
-            print(f"Error loading instance from {filename}: {e}")
+            logger.error(f"Error loading instance {instance_id} from SQLite: {e}", exc_info=True)
             return None
 
     def load_all_instances(self):
-         """Loads all .json files from the save directory."""
-         loaded_count = 0
-         for filename in os.listdir(self.save_dir):
-             if filename.endswith(".json"):
-                 if self.load_instance_state(filename):
-                     loaded_count += 1
-         print(f"Loaded {loaded_count} instances from {self.save_dir}")
+        """Migrates legacy JSON files and loads all sessions from SQLite."""
+        migrated_count = db_session_manager.migrate_legacy_json_files(self.save_dir)
+        if migrated_count > 0:
+            logger.info(f"Migrated {migrated_count} legacy JSON session files to SQLite database.")
+
+        session_ids = db_session_manager.list_all_session_ids()
+        loaded_count = 0
+        for instance_id in session_ids:
+            if self.load_instance_state(instance_id):
+                loaded_count += 1
+        logger.info(f"Loaded {loaded_count} sessions into ChatManager from SQLite database.")
 
 
-# Global instance
+# Global ChatManager Singleton
 chat_manager = ChatManager()
-# Load existing sessions on startup
 chat_manager.load_all_instances()

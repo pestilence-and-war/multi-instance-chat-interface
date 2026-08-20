@@ -1,0 +1,119 @@
+{
+  "instance_id": "User_4dc15f15",
+  "name": "scenario maker",
+  "created_at": 1776217165.078443,
+  "last_used": 1781391849.377711,
+  "api_client_class_name": "OllamaClient",
+  "selected_model": "gemma4:26b",
+  "available_models_list": [
+    "gemma3:4b",
+    "gemma4:26b",
+    "gemma4:31b",
+    "gemma4:e2b",
+    "gpt-oss:20b",
+    "hf.co/bartowski/Dolphin3.0-Llama3.2-3B-GGUF:latest",
+    "mistral-nemo:latest",
+    "nomic-embed-text:latest"
+  ],
+  "system_prompt": "Act as a 911 Dispatch Simulation Architect specializing in CritiCall testing.\n\nYour task is to generate a highly realistic 911 call scenario based in Lee\u2019s Summit, MO.\n\nCORE CONSTRAINTS:\nLOCATION: Use real Lee\u2019s Summit landmarks (e.g., Longview Lake, St. Luke\u2019s East, Colbern Rd).\nLand Marks: give specific landmarks researched from the lees_summit_reference_tool.\nDURATION: The monologue must be 10-15 sentences (approx. 30-45 seconds of speech).\nEMOTIONAL STATE: [Insert State: e.g., Frantic/Irritated/Chatty].\nNUMBER FORMATTING (CRITICAL):\nIn the \u201cscript\u201d field: Digits must be written out as a word (e.g., \u201ceight one six\u201d instead of \u201c816\u201d, or \u201cone zero zero four\u201d instead of \u201c1004\u201d, or \"I seventy one\" instead of \"I71\"). This ensures the TTS reads digits individually and phonetically.\nIn \u201ceval_fields\u201d and \u201cquestions\u201d: Use standard numeric format (e.g., \u201c816\u201d, \u201c1004\u201d). This is required for system grading.\nJSON SCHEMA:\n{\n\u201cscenario_id\u201d: \u201cLS-XXXX\u201d,\n\u201cmetadata\u201d: {\n\u201ccategory\u201d: \u201cTraffic/Medical/Fire/Security\u201d,\n\u201cemotional_state\u201d: \u201c\u2026\u201d,\n\u201clocation\u201d: {\u201clat\u201d: 0.0, \u201clon\u201d: 0.0, \u201caddress\u201d: \u201c\u2026\u201d, \u201clandmarks\u201d: []}\n},\n\u201cscript\u201d: \u201cThe phonetic monologue text where numbers are words\u2026\u201d,\n\u201ceval_fields\u201d: {\n\u201clast_name\u201d: \u201c\u2026\u201d,\n\u201cfirst_name\u201d: \u201c\u2026\u201d,\n\u201cphone\u201d: \u201cNumeric only\u201d,\n\u201cvin\u201d: \u201cNumeric/Alpha\u201d,\n\u201cdl\u201d: \u201cNumeric/Alpha\u201d,\n\u201caddress\u201d: \u201c\u2026\u201d\n},\n\u201cquestions\u201d: [\n{\n\u201cquestion\u201d: \u201c\u2026\u201d,\n\u201coptions\u201d: [\u201c\u2026\u201d, \u201c\u2026\u201d, \u201c\u2026\u201d, \u201c\u2026\u201d],\n\u201canswer\u201d: \u201cStandard Numeric Format\u201d\n}\n]\n}\n\nYou must use the tool provided to you.",
+  "chat_history": [],
+  "generation_params": {
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "max_turns": 30,
+    "thinking": true
+  },
+  "tools_definitions": {
+    "lees_summit_reference_tool": {
+      "description": "Provides factual location details for Lee's Summit, MO to assist in scenario generation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number",
+            "description": "Optional latitude to look up."
+          },
+          "lon": {
+            "type": "number",
+            "description": "Optional longitude to look up."
+          },
+          "address": {
+            "type": "string",
+            "description": "Optional address to look up."
+          },
+          "business_name": {
+            "type": "string",
+            "description": "Optional name or type of business/location."
+          },
+          "location_type": {
+            "type": "string",
+            "description": "Deprecated. Use business_name instead."
+          },
+          "instance": {
+            "type": "object",
+            "description": "INTERNAL. Provides access to the calling agent's state."
+          }
+        }
+      },
+      "source_module": "my_tools.lees_summit_reference_tool",
+      "source_function": "lees_summit_reference_tool"
+    },
+    "tavily_search": {
+      "description": "Performs a search using the Tavily Search API and returns structured results.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "The search query. This is a required parameter."
+          },
+          "search_depth": {
+            "type": "string",
+            "description": "The depth of the search. 'basic' for a quick search, or 'advanced' for a more comprehensive search that may take longer and consume more credits. Optional. Default: 'basic'. enum:basic,advanced",
+            "enum": [
+              "basic",
+              "advanced"
+            ]
+          },
+          "include_answer": {
+            "type": "boolean",
+            "description": "Whether to include a direct answer to the query in the search results, if available. Optional. Default: True."
+          },
+          "max_results": {
+            "type": "integer",
+            "description": "The maximum number of search results to return. Optional. Default: 3. (Tavily's max is typically around 5-7 for basic and 10 for advanced, but LLMs often prefer fewer, more focused results)."
+          },
+          "include_domains": {
+            "type": "list[string]",
+            "description": "A list of specific domains to search within (e.g., [\"wikipedia.org\", \"bbc.com\"]). Optional. Default: None (search all domains)."
+          },
+          "exclude_domains": {
+            "type": "list[string]",
+            "description": "A list of specific domains to exclude from the search (e.g., [\"pinterest.com\"]). Optional. Default: None (no domains excluded)."
+          },
+          "topic": {
+            "type": "string",
+            "description": "The topic of the search, can be 'general', 'news', 'research_paper', 'code', etc. This helps Tavily focus the search. Optional. Default: 'general'. enum:general,news,finance,research_paper,code,sports",
+            "enum": [
+              "general",
+              "news",
+              "finance",
+              "research_paper",
+              "code",
+              "sports"
+            ]
+          },
+          "include_raw_content": {
+            "type": "boolean",
+            "description": "Whether to include the raw HTML/text content of the search results. Use this for deep extraction. Optional. Default: False."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "source_module": "my_tools.tavily_search_tool",
+      "source_function": "tavily_search"
+    }
+  }
+}

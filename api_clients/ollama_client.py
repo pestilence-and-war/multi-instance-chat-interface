@@ -2,56 +2,50 @@
 import requests
 import json
 import threading
-import time # For generating tool call IDs
+import time
 import logging
 from .base_client import BaseApiClient
-from typing import List, Dict, Any, Tuple, Generator, Callable # For type hints
+from typing import List, Dict, Any, Tuple, Generator, Callable
 import os
 
 logger = logging.getLogger(__name__)
 
 class OllamaClient(BaseApiClient):
     """
-    Client for interacting with a local Ollama instance.
+    Client for interacting with a local or remote Ollama instance.
     Assumes Ollama is running on http://localhost:11434 by default.
+    Supports thinking/reasoning parameters, structured outputs (JSON schema),
+    function calling tools, and multimodal input.
     """
-    BASE_URL = "http://localhost:11434" # Set your Ollama URL if different
+    BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 
     def __init__(self, api_key=None):
-        """
-        Initializes the OllamaClient.
-        api_key is not strictly required for local Ollama but kept for interface consistency.
-        """
-        super().__init__(api_key) # api_key will be stored in self.api_key
-        self.initialization_error = None # Add initialization_error attribute
-        self._check_connection() # Optional: Add a connection check
+        super().__init__(api_key)
+        self.initialization_error = None
+        self._check_connection()
 
     def _check_connection(self):
         """Attempts a basic API call to check connection."""
         try:
-            # A lightweight call, like listing models
-            self.get_available_models() # This already handles connection errors
-            # If get_available_models doesn't raise an error and returns something, connection is likely fine
+            self.get_available_models()
             if not hasattr(self, 'initialization_error') or not self.initialization_error:
                  logger.info("Ollama connection check successful (listed models).")
                  self.initialization_error = None
         except Exception as e:
-            # get_available_models already logs, so we just ensure error is set
-            if not self.initialization_error: # Only set if not already set by get_models
+            if not self.initialization_error:
                 self.initialization_error = f"Connection Check Failed: {e}"
             logger.warning(f"Ollama connection check failed during init: {self.initialization_error}")
 
-
-    def get_available_models(self) -> list[str]:
+    def get_available_models(self) -> List[str]:
         """
-        Fetches available models from the local Ollama instance.
+        Fetches available models from the Ollama instance via /api/tags.
         """
         models_url = f"{self.BASE_URL}/api/tags"
         available_models = []
         current_error = None
 
         try:
-            response = requests.get(models_url, timeout=5) # Add timeout
+            response = requests.get(models_url, timeout=5)
             response.raise_for_status()
             data = response.json()
 
@@ -69,7 +63,6 @@ class OllamaClient(BaseApiClient):
             msg = f"Could not connect to Ollama at {self.BASE_URL}. Is Ollama running?"
             logger.error(msg)
             current_error = msg
-            # return [] # Don't return yet, set error and return at end
         except requests.exceptions.Timeout:
             msg = f"Timeout connecting to Ollama at {self.BASE_URL} for models list."
             logger.error(msg)
@@ -88,25 +81,18 @@ class OllamaClient(BaseApiClient):
              current_error = msg
 
         if current_error:
-            self.initialization_error = current_error # Store error for instance status
-            return [] # Return empty list on error
+            self.initialization_error = current_error
+            return []
 
-        if not available_models:
-             logger.warning("No models found via Ollama API /api/tags.")
-
-        return sorted(list(set(available_models))) # Return unique, sorted models
-
+        return sorted(list(set(available_models)))
 
     def format_tool_schema(self, name: str, description: str, parameters: Dict[str, Any]) -> Dict[str, Any]:
         """
         Formats tool info into the Ollama/OpenAI compatible function schema structure.
-        Ollama's tool format is very similar to OpenAI's.
         """
         if not description:
             logger.warning(f"Tool '{name}' provided to OllamaClient has no description.")
         
-        # Only warn if parameters are completely missing or malformed, 
-        # but ALLOW valid empty-properties schema for 0-argument tools.
         if parameters is None:
              logger.warning(f"Tool '{name}' provided to OllamaClient has None parameters.")
         elif not isinstance(parameters, dict):
@@ -116,8 +102,8 @@ class OllamaClient(BaseApiClient):
             "type": "function",
             "function": {
                 "name": name,
-                "description": description or f"Tool named {name}", # Add default if missing
-                "parameters": parameters or {"type": "object", "properties": {}} # Ensure parameters exists
+                "description": description or f"Tool named {name}",
+                "parameters": parameters or {"type": "object", "properties": {}}
             }
         }
 
@@ -129,15 +115,20 @@ class OllamaClient(BaseApiClient):
 
         ollama_options = {}
 
-        # Use 'thinking' from config, default to True if not provided
-        is_thinking_enabled = config.get("thinking", True)
-        ollama_options["think"] = is_thinking_enabled
+        # 1. Thinking / Reasoning Parameter
+        # Ollama supports 'think': true/false or 'think': 'low'|'medium'|'high'|'max'
+        think_config = config.get("think")
+        if think_config is not None:
+            think_param = think_config
+        else:
+            think_param = config.get("thinking", True)
 
-        # Prepare API messages
+        # 2. Prepare API messages
         api_messages = []
         for msg in messages:
             role = msg.get("role")
             content = msg.get("content")
+            thoughts = msg.get("thoughts")
 
             if role == "tool":
                 tool_msg = {
@@ -149,8 +140,13 @@ class OllamaClient(BaseApiClient):
                     tool_msg["tool_call_id"] = msg.get("tool_call_id")
                 api_messages.append(tool_msg)
 
-            elif role == "assistant":
+            elif role in ("assistant", "model"):
                 assistant_msg = {"role": "assistant", "content": content or ""}
+                
+                # Include thinking trace in message history if present (reasoning verification)
+                if thoughts:
+                    assistant_msg["thinking"] = thoughts
+
                 if msg.get("tool_calls"):
                     processed_tool_calls = []
                     for tc in msg["tool_calls"]:
@@ -176,7 +172,7 @@ class OllamaClient(BaseApiClient):
                     assistant_msg["tool_calls"] = processed_tool_calls
                 api_messages.append(assistant_msg)
 
-            elif role in ["user", "system"]:
+            elif role in ("user", "system"):
                 msg_content_parts = []
                 if content:
                     msg_content_parts.append(content)
@@ -188,6 +184,7 @@ class OllamaClient(BaseApiClient):
                         instance._latest_uploaded_files = []
                     elif msg.get("files"):
                         files_to_process = msg.get("files", [])
+                
                 for file_info in files_to_process:
                      if 'image' in file_info.get('mimetype', ''):
                         file_path = file_info.get('path')
@@ -197,22 +194,29 @@ class OllamaClient(BaseApiClient):
                                 with open(file_path, "rb") as image_file:
                                     base64_image = base64.b64encode(image_file.read()).decode('utf-8')
                                     images_base64.append(base64_image)
-                            except: pass
+                            except Exception as img_e:
+                                logger.warning(f"Error encoding image for Ollama: {img_e}")
+                
                 final_content = "\n".join(msg_content_parts).strip() if msg_content_parts else ""
                 message_payload = {"role": role, "content": final_content}
-                if images_base64: message_payload["images"] = images_base64
+                if images_base64:
+                    message_payload["images"] = images_base64
                 api_messages.append(message_payload)
 
-        # Prepare Ollama specific options
+        # 3. Model Parameters & Options Mapping
         ollama_param_map = {
             "temperature": "temperature",
             "top_p": "top_p",
             "top_k": "top_k",
+            "repeat_penalty": "repeat_penalty",
+            "seed": "seed",
             "max_tokens": "num_predict",
+            "max_output_tokens": "num_predict",
+            "num_predict": "num_predict",
             "num_ctx": "num_ctx",
         }
 
-        # Set a healthy default for num_ctx if not provided
+        # Set default context size (16384) if not provided
         if "num_ctx" not in config:
             ollama_options["num_ctx"] = 16384 
 
@@ -220,7 +224,7 @@ class OllamaClient(BaseApiClient):
             if config.get(gen_param_key) is not None:
                  ollama_options[ollama_key] = config[gen_param_key]
 
-        # Handle stop sequences
+        # Stop sequences
         if config.get("stop_sequences"):
             stops = config["stop_sequences"]
             if isinstance(stops, str) and stops.strip():
@@ -228,12 +232,22 @@ class OllamaClient(BaseApiClient):
             elif isinstance(stops, list):
                 ollama_options["stop"] = [s for s in stops if isinstance(s, str) and s.strip()] 
 
+        # 4. Construct Request Payload
         data = {
             "model": model_name,
             "messages": api_messages,
             "stream": True,
+            "think": think_param,
             "options": ollama_options 
         }
+
+        # Structured Output Format (JSON or JSON Schema)
+        if config.get("format") or config.get("response_format") or config.get("response_schema"):
+            data["format"] = config.get("format") or config.get("response_format") or config.get("response_schema")
+
+        # Keep alive parameter
+        if config.get("keep_alive"):
+            data["keep_alive"] = config.get("keep_alive")
 
         if self.tool_schemas:
             data["tools"] = self.tool_schemas
@@ -244,41 +258,39 @@ class OllamaClient(BaseApiClient):
         accumulated_tool_calls = []
 
         try:
-            # Set a very high timeout (30 mins) for initial response as large models 
-            # take significant time to prefill large project journals.
-            logger.info(f"Ollama: Requesting {model_name} (Timeout: 1800s)...")
+            logger.info(f"Ollama: Requesting {model_name}...")
             response = requests.post(
                 f"{self.BASE_URL}/api/chat", headers=headers, json=data, stream=True, timeout=1800
             )
             response.raise_for_status()
 
-            # Track time since last chunk for heartbeat logging
-            last_chunk_time = time.time()
-
             for line in response.iter_lines():
                 if stop_event.is_set():
-                    yield ("stopped", full_response_content); return
+                    yield ("stopped", full_response_content)
+                    return
 
                 if line:
-                    last_chunk_time = time.time() # Reset heartbeat
                     try:
                         chunk = json.loads(line.decode('utf-8'))
                         if "error" in chunk:
-                            yield ("error", f"Ollama API Error: {chunk['error']}"); return
+                            yield ("error", f"Ollama API Error: {chunk['error']}")
+                            return
                         
                         message_chunk = chunk.get("message", {})
 
-                        if message_chunk.get("thinking"):
-                            if is_thinking_enabled:
-                                yield ("thinking", message_chunk.get("thinking"))
-                            continue
-                        
-                        if message_chunk.get("role") == "assistant":
+                        # A. Extract Thinking / Reasoning Trace
+                        thinking_content = message_chunk.get("thinking") or chunk.get("thinking")
+                        if thinking_content:
+                            yield ("thinking", thinking_content)
+
+                        # B. Extract Assistant Output Content
+                        if message_chunk.get("role") in ("assistant", None):
                             chunk_text = message_chunk.get("content")
                             if chunk_text:
                                 full_response_content += chunk_text
                                 yield ("chunk", chunk_text)
                         
+                        # C. Extract Function Tool Calls
                         if message_chunk.get("tool_calls"):
                             for tc_ollama in message_chunk["tool_calls"]:
                                 if "function" in tc_ollama:
@@ -297,13 +309,20 @@ class OllamaClient(BaseApiClient):
                             else:
                                 yield ("finish", full_response_content)
                             return
-                    except: continue
+                    except json.JSONDecodeError:
+                        continue
+                    except Exception as chunk_e:
+                        logger.warning(f"Error parsing Ollama chunk: {chunk_e}")
+                        continue
             
             if not stop_event.is_set():
-                 if accumulated_tool_calls: yield ("tool_calls", {"calls": accumulated_tool_calls, "text": full_response_content})
-                 else: yield ("finish", full_response_content)
+                 if accumulated_tool_calls:
+                     yield ("tool_calls", {"calls": accumulated_tool_calls, "text": full_response_content})
+                 else:
+                     yield ("finish", full_response_content)
 
         except Exception as e:
-            yield ("error", str(e))
+            logger.error(f"Ollama API error: {e}", exc_info=True)
+            yield ("error", f"Ollama Error: {str(e)}")
         finally:
-             logger.info("OllamaClient finished.")
+             logger.info("OllamaClient stream yield finished.")
