@@ -37,6 +37,9 @@ class SQLiteSessionManager:
                     instance_id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     caller TEXT DEFAULT 'User',
+                    status TEXT DEFAULT 'active',
+                    project_root TEXT DEFAULT '',
+                    persona_name TEXT DEFAULT '',
                     api_client_class_name TEXT,
                     api_key_used TEXT,
                     selected_model TEXT,
@@ -49,6 +52,17 @@ class SQLiteSessionManager:
                 );
             """)
 
+            # Safe schema migration for existing databases
+            existing_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(sessions);").fetchall()
+            }
+            if "status" not in existing_cols:
+                conn.execute("ALTER TABLE sessions ADD COLUMN status TEXT DEFAULT 'active';")
+            if "project_root" not in existing_cols:
+                conn.execute("ALTER TABLE sessions ADD COLUMN project_root TEXT DEFAULT '';")
+            if "persona_name" not in existing_cols:
+                conn.execute("ALTER TABLE sessions ADD COLUMN persona_name TEXT DEFAULT '';")
+
             # Messages Table
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS messages (
@@ -59,6 +73,7 @@ class SQLiteSessionManager:
                     role TEXT NOT NULL,
                     content TEXT,
                     thoughts TEXT,
+                    thought_signature TEXT,
                     tool_calls TEXT,           -- JSON Array
                     tool_call_id TEXT,
                     name TEXT,
@@ -67,6 +82,12 @@ class SQLiteSessionManager:
                     FOREIGN KEY (instance_id) REFERENCES sessions(instance_id) ON DELETE CASCADE
                 );
             """)
+
+            msg_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(messages);").fetchall()
+            }
+            if "thought_signature" not in msg_cols:
+                conn.execute("ALTER TABLE messages ADD COLUMN thought_signature TEXT;")
 
             # Indexes for ultra-fast query & sliding window context retrieval
             conn.execute("CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(instance_id);")
@@ -80,12 +101,16 @@ class SQLiteSessionManager:
             with self._get_connection() as conn:
                 conn.execute("""
                     INSERT INTO sessions (
-                        instance_id, name, caller, api_client_class_name, api_key_used,
+                        instance_id, name, caller, status, project_root, persona_name,
+                        api_client_class_name, api_key_used,
                         selected_model, available_models_list, system_prompt,
                         generation_params, tools_definitions, created_at, last_used
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(instance_id) DO UPDATE SET
                         name=excluded.name,
+                        status=excluded.status,
+                        project_root=excluded.project_root,
+                        persona_name=excluded.persona_name,
                         api_client_class_name=excluded.api_client_class_name,
                         api_key_used=excluded.api_key_used,
                         selected_model=excluded.selected_model,
@@ -98,6 +123,9 @@ class SQLiteSessionManager:
                     instance.instance_id,
                     instance.name,
                     getattr(instance, 'caller', 'User'),
+                    getattr(instance, 'status', 'active') or 'active',
+                    getattr(instance, 'project_root', '') or '',
+                    getattr(instance, 'persona_name', '') or '',
                     instance.api_client_class_name,
                     getattr(instance, 'api_key_used', None),
                     instance.selected_model,
@@ -130,6 +158,7 @@ class SQLiteSessionManager:
                     role = msg.get("role", "user")
                     content = msg.get("content", "")
                     thoughts = msg.get("thoughts")
+                    thought_signature = msg.get("thought_signature")
                     tool_calls = json.dumps(msg.get("tool_calls")) if msg.get("tool_calls") else None
                     tool_call_id = msg.get("tool_call_id")
                     name = msg.get("name")
@@ -138,14 +167,14 @@ class SQLiteSessionManager:
 
                     message_rows.append((
                         msg_id, instance_id, parent_id, idx, role, content,
-                        thoughts, tool_calls, tool_call_id, name, files, timestamp
+                        thoughts, thought_signature, tool_calls, tool_call_id, name, files, timestamp
                     ))
 
                 conn.executemany("""
                     INSERT INTO messages (
                         id, instance_id, parent_id, step_index, role, content,
-                        thoughts, tool_calls, tool_call_id, name, files, timestamp
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                        thoughts, thought_signature, tool_calls, tool_call_id, name, files, timestamp
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """, message_rows)
                 conn.commit()
             return True
@@ -177,6 +206,8 @@ class SQLiteSessionManager:
                         msg["parent_id"] = row["parent_id"]
                     if row["thoughts"]:
                         msg["thoughts"] = row["thoughts"]
+                    if "thought_signature" in row.keys() and row["thought_signature"]:
+                        msg["thought_signature"] = row["thought_signature"]
                     if row["tool_calls"]:
                         try:
                             msg["tool_calls"] = json.loads(row["tool_calls"])
@@ -193,10 +224,14 @@ class SQLiteSessionManager:
                             pass
                     chat_history.append(msg)
 
+                row_keys = session_row.keys()
                 return {
                     "instance_id": session_row["instance_id"],
                     "name": session_row["name"],
                     "caller": session_row["caller"],
+                    "status": session_row["status"] if "status" in row_keys and session_row["status"] else "active",
+                    "project_root": session_row["project_root"] if "project_root" in row_keys and session_row["project_root"] else "",
+                    "persona_name": session_row["persona_name"] if "persona_name" in row_keys and session_row["persona_name"] else "",
                     "api_client_class_name": session_row["api_client_class_name"],
                     "api_key_used": session_row["api_key_used"],
                     "selected_model": session_row["selected_model"],

@@ -6,7 +6,6 @@ import logging
 from typing import Dict, Any
 
 # Internal imports from the app
-from chat_manager import chat_manager
 from my_tools.persona_manager import get_persona_details
 
 logger = logging.getLogger(__name__)

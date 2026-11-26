@@ -13,7 +13,7 @@
                 {% if 'image' in f.mimetype %}
                     <img src="/{{ f.path | replace('\\\\', '/') }}" alt="{{ f.filename }}" class="w-20 h-20 object-cover rounded border" />
                 {% else %}
-                    <div class="text-xs bg-gray-200 dark:bg-gray-700 rounded px-2 py-1">📄 {{ f.filename }}</div
+                    <div class="text-xs bg-gray-200 dark:bg-gray-700 rounded px-2 py-1">📄 {{ f.filename }}</div>
                 {% endif %}
             {% endfor %}
         </div>
@@ -73,7 +73,7 @@
 
 {% elif role == 'error' %}
 <div class="mb-3">
-    <div class<o>="bg-red-100 text-red-700 p-3 rounded-lg border border-red-300 shadow">
+    <div class="bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 p-3 rounded-lg border border-red-300 dark:border-red-700 shadow error-message-card">
         <strong>Error:</strong> {{ content }}
     </div>
 </div>

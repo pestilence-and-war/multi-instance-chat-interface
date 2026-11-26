@@ -6,9 +6,10 @@ from google.protobuf import json_format # Needed for args conversion
 import os
 import time
 import json
+import base64
 import inspect
 from .base_client import BaseApiClient
-from typing import List, Dict, Any, Tuple, Generator, Callable
+from typing import List, Dict, Any, Tuple, Generator, Callable, Optional
 import logging
 import copy
 
@@ -18,9 +19,23 @@ logger = logging.getLogger(__name__)
 # Helper to convert various Part types to a serializable dict for logging/history
 def part_to_dict(part):
     if hasattr(part, 'thought') and part.thought:
-        return {'thought': True, 'text': getattr(part, 'text', '')}
+        d = {'thought': True, 'text': getattr(part, 'text', '')}
+        tsig = getattr(part, 'thought_signature', None)
+        if tsig:
+            if isinstance(tsig, bytes):
+                d['thought_signature'] = base64.b64encode(tsig).decode('ascii')
+            elif isinstance(tsig, str):
+                d['thought_signature'] = tsig
+        return d
     if hasattr(part, 'text') and part.text:
-        return {'text': part.text}
+        d = {'text': part.text}
+        tsig = getattr(part, 'thought_signature', None)
+        if tsig:
+            if isinstance(tsig, bytes):
+                d['thought_signature'] = base64.b64encode(tsig).decode('ascii')
+            elif isinstance(tsig, str):
+                d['thought_signature'] = tsig
+        return d
     if hasattr(part, 'inline_data') and part.inline_data:
         return {'inline_data': {'mime_type': part.inline_data.mime_type, 'data_preview': f'<bytes len={len(part.inline_data.data)}>'}}
     if hasattr(part, 'function_call') and part.function_call:
@@ -32,7 +47,14 @@ def part_to_dict(part):
                 args_dict = dict(part.function_call.args)
         except Exception:
              args_dict = {"error": "Could not serialize args"}
-        return {'function_call': {'name': part.function_call.name, 'args': args_dict}}
+        fc_dict = {'name': part.function_call.name, 'args': args_dict}
+        tsig = getattr(part, 'thought_signature', None)
+        if tsig:
+            if isinstance(tsig, bytes):
+                fc_dict['thought_signature'] = base64.b64encode(tsig).decode('ascii')
+            elif isinstance(tsig, str):
+                fc_dict['thought_signature'] = tsig
+        return {'function_call': fc_dict}
     if hasattr(part, 'function_response') and part.function_response:
         return {'function_response': {'name': part.function_response.name, 'response': part.function_response.response}}
     return {'unknown_part': str(part)}
@@ -65,14 +87,13 @@ def _translate_schema_dict_in_place(generic_schema_dict: dict):
 
 
 class GoogleClient(BaseApiClient):
-    # Updated default models matching latest Gemini 3.x and 2.5 series
+    # Current standard Gemini models (3.x and 2.5 series)
     DEFAULT_MODELS = [
-        "gemini-3.6-flash",
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
         "gemini-3.7-flash",
-        "gemini-1.5-pro",
-        "gemini-1.5-flash"
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-pro-preview",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash"
     ]
 
     def __init__(self, api_key: str):
@@ -141,15 +162,27 @@ class GoogleClient(BaseApiClient):
 
                 if "generateContent" in supported_methods or "generateContent" in supported_actions:
                     model_id = m.name.split('/')[-1]
+                    # Filter out deprecated legacy models (1.5, 2.0, 3.6)
+                    if any(dep in model_id for dep in ["gemini-1.5", "gemini-2.0", "gemini-3.6"]):
+                        continue
                     if model_id not in available_models:
                         available_models.append(model_id)
 
             if not available_models:
-                logger.warning("No models supporting generateContent found, using defaults.")
+                logger.warning("No suitable modern models supporting generateContent found, using defaults.")
                 return self.DEFAULT_MODELS
             
-            logger.info(f"Available models fetched from API: {available_models}")
-            return available_models
+            # Prioritize standard models if present
+            sorted_models = []
+            for default_m in self.DEFAULT_MODELS:
+                if default_m in available_models:
+                    sorted_models.append(default_m)
+            for m_id in available_models:
+                if m_id not in sorted_models:
+                    sorted_models.append(m_id)
+
+            logger.info(f"Available models fetched from API: {sorted_models}")
+            return sorted_models
         except Exception as e:
             logger.warning(f"Could not fetch models from API, using defaults: {e}", exc_info=True)
             return self.DEFAULT_MODELS
@@ -161,7 +194,7 @@ class GoogleClient(BaseApiClient):
     def _prepare_google_contents(self, messages: List[Dict[str, Any]], instance=None) -> Tuple[List[Dict[str, Any]], str | None]:
         """
         Prepares messages into google_contents format for generate_content.
-        Handles system prompts, user content, file attachments, assistant thoughts (verification snippets),
+        Handles system prompts, user content, file attachments, assistant thoughts,
         tool calls, and tool responses.
         """
         google_contents = []
@@ -191,10 +224,17 @@ class GoogleClient(BaseApiClient):
                 tool_name = msg.get("name")
                 result_content = msg.get("content")
                 if tool_name and result_content is not None:
-                    try:
-                        response_data = json.loads(result_content)
-                    except (json.JSONDecodeError, TypeError):
-                        response_data = {"result": result_content}
+                    if isinstance(result_content, dict):
+                        response_data = result_content
+                    else:
+                        try:
+                            parsed = json.loads(result_content) if isinstance(result_content, str) else result_content
+                            if isinstance(parsed, dict):
+                                response_data = parsed
+                            else:
+                                response_data = {"result": parsed}
+                        except (json.JSONDecodeError, TypeError):
+                            response_data = {"result": result_content}
                     try:
                         final_parts_for_turn.append(types.Part.from_function_response(
                             name=tool_name, response=response_data
@@ -207,7 +247,7 @@ class GoogleClient(BaseApiClient):
                     logger.warning(f"Skipping invalid tool msg: {msg}")
                     continue
 
-            # Handle Assistant Turn (including thoughts verification snippets and tool calls)
+            # Handle Assistant Turn (including thoughts and tool calls)
             elif role in ("assistant", "model"):
                 # 1. Thought Verification Snippet (Preserve signed model reasoning history)
                 if thoughts_text:
@@ -217,15 +257,39 @@ class GoogleClient(BaseApiClient):
                 if content_text:
                     final_parts_for_turn.append(types.Part(text=content_text))
 
-                # 3. Tool Calls
+                # 3. Tool Calls (safely restoring cryptographic thought_signature if valid)
                 if msg.get("tool_calls"):
                     for tool_call in msg.get("tool_calls", []):
                         fc_name = tool_call.get("name")
                         fc_args = tool_call.get("arguments", {})
+                        tsig_val = tool_call.get("thought_signature") or msg.get("thought_signature")
                         if fc_name:
                             try:
                                 function_call_obj = types.FunctionCall(name=fc_name, args=fc_args)
-                                final_parts_for_turn.append(types.Part(function_call=function_call_obj))
+                                
+                                tsig_bytes = None
+                                if tsig_val:
+                                    if isinstance(tsig_val, bytes):
+                                        tsig_bytes = tsig_val
+                                    elif isinstance(tsig_val, str) and tsig_val.strip():
+                                        try:
+                                            # Validate that this is valid base64
+                                            tsig_bytes = base64.b64decode(tsig_val, validate=True)
+                                        except Exception:
+                                            logger.warning(f"Invalid base64 thought_signature encountered: {tsig_val[:30]}...")
+                                            tsig_bytes = None
+
+                                # Only pass thought_signature if we have genuine, valid signature bytes.
+                                # NEVER pass dummy fallback strings like b"context_placeholder_signature"
+                                if tsig_bytes:
+                                    final_parts_for_turn.append(types.Part(
+                                        function_call=function_call_obj,
+                                        thought_signature=tsig_bytes
+                                    ))
+                                else:
+                                    final_parts_for_turn.append(types.Part(
+                                        function_call=function_call_obj
+                                    ))
                             except Exception as e:
                                 logger.error(f"Error creating func call part: {e}")
                                 continue
@@ -305,19 +369,31 @@ class GoogleClient(BaseApiClient):
             **gen_params
         )
 
-        # 1. Thinking / Thoughts Config
+        # 1. Thinking / Thoughts Config (supports Gemini 3.x thinking_level and Gemini 2.5 thinking_budget)
         thinking_param = config.get("thinking")
         thinking_budget = config.get("thinking_budget")
-        if thinking_param is not False:
+        thinking_level = config.get("thinking_level")
+
+        if thinking_param is False:
+            api_config_obj.thinking_config = types.ThinkingConfig(include_thoughts=False, thinking_budget=0)
+        else:
             thinking_kwargs = {"include_thoughts": True}
-            if thinking_budget is not None:
+            if thinking_budget is not None and str(thinking_budget).strip() != "":
                 try:
                     thinking_kwargs["thinking_budget"] = int(thinking_budget)
                 except (ValueError, TypeError):
                     pass
+            if thinking_level is not None and str(thinking_level).strip() != "":
+                level_str = str(thinking_level).strip().upper()
+                level_map = {
+                    "MINIMAL": types.ThinkingLevel.MINIMAL,
+                    "LOW": types.ThinkingLevel.LOW,
+                    "MEDIUM": types.ThinkingLevel.MEDIUM,
+                    "HIGH": types.ThinkingLevel.HIGH,
+                }
+                if level_str in level_map:
+                    thinking_kwargs["thinking_level"] = level_map[level_str]
             api_config_obj.thinking_config = types.ThinkingConfig(**thinking_kwargs)
-        else:
-            api_config_obj.thinking_config = types.ThinkingConfig(include_thoughts=False)
 
         # 2. Safety Settings
         safety_settings = [
@@ -382,6 +458,7 @@ class GoogleClient(BaseApiClient):
             accumulated_text = ""
             accumulated_thoughts = ""
             accumulated_function_calls = []
+            latest_thought_signature = None
 
             for chunk in stream:
                 if stop_event.is_set():
@@ -400,7 +477,7 @@ class GoogleClient(BaseApiClient):
                                  logger.error(f"Content generation stopped for SAFETY. Details: {details}")
                                  yield ("error", f"Content stopped: SAFETY. {details}")
                                  return
-                             else:
+                             elif finish_reason.name in ('RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII'):
                                  logger.error(f"Content generation stopped. Reason: {finish_reason.name}")
                                  yield ("error", f"Content stopped: {finish_reason.name}")
                                  return
@@ -411,6 +488,14 @@ class GoogleClient(BaseApiClient):
                 if chunk.candidates and chunk.candidates[0].content and chunk.candidates[0].content.parts:
                     try:
                         for part in chunk.candidates[0].content.parts:
+                            # Extract and track cryptographic thought_signature if present on any part
+                            tsig = getattr(part, 'thought_signature', None)
+                            if tsig:
+                                if isinstance(tsig, bytes):
+                                    latest_thought_signature = base64.b64encode(tsig).decode('ascii')
+                                elif isinstance(tsig, str) and tsig.strip():
+                                    latest_thought_signature = tsig
+
                             # A. Thought / Verification Reasoning Snippets
                             is_thought = getattr(part, 'thought', False)
                             if is_thought:
@@ -453,13 +538,27 @@ class GoogleClient(BaseApiClient):
                                 except Exception as args_e:
                                     logger.error(f"Args conversion error: {args_e}")
                                 
+                                # Extract cryptographic thought_signature specific to this part or turn
+                                part_tsig = getattr(part, 'thought_signature', None)
+                                tsig_encoded = None
+                                if part_tsig:
+                                    if isinstance(part_tsig, bytes):
+                                        tsig_encoded = base64.b64encode(part_tsig).decode('ascii')
+                                    elif isinstance(part_tsig, str) and part_tsig.strip():
+                                        tsig_encoded = part_tsig
+                                elif latest_thought_signature:
+                                    tsig_encoded = latest_thought_signature
+
                                 tool_call_info = {
                                     "id": f"gc_{fc.name}_{int(time.time()*1000)}_{len(accumulated_function_calls)}",
                                     "name": fc.name,
                                     "arguments": args_dict
                                 }
+                                if tsig_encoded:
+                                    tool_call_info["thought_signature"] = tsig_encoded
+
                                 accumulated_function_calls.append(tool_call_info)
-                                logger.info(f"Accumulated tool call: {fc.name}")
+                                logger.info(f"Accumulated tool call: {fc.name} (thought_signature present: {bool(tsig_encoded)})")
                     except Exception as parts_e:
                         logger.warning(f"Error processing chunk parts: {parts_e}")
                 else:
@@ -490,7 +589,11 @@ class GoogleClient(BaseApiClient):
             # --- End of Stream ---
             logger.info("Stream finished.")
             if accumulated_function_calls:
-                yield ("tool_calls", {"calls": accumulated_function_calls, "text": accumulated_text})
+                yield ("tool_calls", {
+                    "calls": accumulated_function_calls,
+                    "text": accumulated_text,
+                    "thought_signature": latest_thought_signature
+                })
             else:
                 yield ("finish", accumulated_text)
 
@@ -499,6 +602,3 @@ class GoogleClient(BaseApiClient):
             yield ("error", f"Google API error: {str(e)}")
         finally:
             logger.info("GoogleClient send_message_stream_yield finished.")
-
-    def get_available_models(self) -> list:
-        return self.list_available_models_from_api()

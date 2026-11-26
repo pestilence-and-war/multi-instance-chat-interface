@@ -1,133 +1,820 @@
-<div id="telemetry-dashboard" class="flex flex-col h-[calc(100vh-200px)] p-4 bg-gray-900 text-green-400 font-mono rounded-lg shadow-2xl border border-gray-700">
-    <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
-        <h2 class="text-xl font-bold">📡 Global Office Telemetry</h2>
-        <div class="flex space-x-4">
-            <span id="telemetry-status" class="text-sm text-yellow-500 animate-pulse">● Connecting...</span>
-            <button onclick="clearTelemetry()" class="text-xs bg-gray-800 hover:bg-gray-700 px-2 py-1 rounded border border-gray-600">Clear Log</button>
+<!-- Office Telemetry Mission Control Dashboard -->
+<div id="telemetry-dashboard" class="telemetry-dashboard-container flex flex-col h-[calc(100vh-140px)] bg-gray-950 dark:bg-gray-950 text-gray-100 dark:text-gray-100 font-sans rounded-xl shadow-2xl border border-gray-800 dark:border-gray-800 overflow-hidden transition-colors duration-300">
+
+    <!-- Top Mission Control Header -->
+    <div class="telemetry-header bg-gray-900 dark:bg-gray-900 border-b border-gray-800 dark:border-gray-800 px-4 py-2.5 flex flex-wrap justify-between items-center gap-3">
+        <!-- Title & Status Badge -->
+        <div class="flex items-center space-x-3">
+            <div class="relative flex h-3 w-3">
+                <span id="telemetry-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span id="telemetry-dot" class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+            </div>
+            <div>
+                <h2 class="text-sm md:text-base font-bold text-gray-100 dark:text-gray-100 tracking-wide flex items-center gap-2">
+                    <span>📡 Office Telemetry Mission Control</span>
+                    <span id="telemetry-status-badge" class="px-2 py-0.5 text-[10px] font-mono font-medium bg-emerald-950 text-emerald-400 border border-emerald-800/60 rounded-full">LIVE</span>
+                </h2>
+                <p class="text-[11px] text-gray-400">Independent multi-agent desk monitoring, live reasoning traces, and audit telemetry</p>
+            </div>
+        </div>
+
+        <!-- Metric Stat Badges -->
+        <div class="flex items-center space-x-2 font-mono text-xs">
+            <div class="telemetry-stat-card bg-gray-800/80 dark:bg-gray-800/80 border border-gray-700/60 rounded-lg px-2.5 py-1 flex items-center space-x-1.5">
+                <span class="text-gray-400">Agents:</span>
+                <span id="stat-active-agents" class="font-bold text-indigo-400">0</span>
+            </div>
+            <div class="telemetry-stat-card bg-gray-800/80 dark:bg-gray-800/80 border border-gray-700/60 rounded-lg px-2.5 py-1 flex items-center space-x-1.5">
+                <span class="text-gray-400">Tools:</span>
+                <span id="stat-tools-count" class="font-bold text-purple-400">0</span>
+            </div>
+            <div class="telemetry-stat-card bg-gray-800/80 dark:bg-gray-800/80 border border-gray-700/60 rounded-lg px-2.5 py-1 flex items-center space-x-1.5">
+                <span class="text-gray-400">System:</span>
+                <span id="stat-system-state" class="font-bold text-sky-400">IDLE</span>
+            </div>
+        </div>
+
+        <!-- Primary Actions & View Switcher -->
+        <div class="flex items-center space-x-2">
+            <!-- View Selector Tabs -->
+            <div class="inline-flex rounded-lg bg-gray-800/90 p-0.5 border border-gray-700/80 text-xs">
+                <button id="view-tab-bullpen" onclick="setTelemetryView('bullpen')" 
+                        class="px-2.5 py-1 rounded-md font-medium transition-all bg-indigo-600 text-white shadow-sm flex items-center gap-1">
+                    <span>🏢</span> <span class="hidden sm:inline">Bullpen Grid</span>
+                </button>
+                <button id="view-tab-spotlight" onclick="setTelemetryView('spotlight')" 
+                        class="px-2.5 py-1 rounded-md font-medium transition-all text-gray-400 hover:text-gray-200 flex items-center gap-1">
+                    <span>🎯</span> <span class="hidden sm:inline">Spotlight</span>
+                </button>
+                <button id="view-tab-audit" onclick="setTelemetryView('audit')" 
+                        class="px-2.5 py-1 rounded-md font-medium transition-all text-gray-400 hover:text-gray-200 flex items-center gap-1">
+                    <span>📜</span> <span class="hidden sm:inline">Flight Recorder</span>
+                </button>
+            </div>
+
+            <!-- Global Stream Freeze / Pause Button -->
+            <button id="btn-freeze-stream" onclick="toggleTelemetryFreeze()" 
+                    class="px-2.5 py-1 rounded-md bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 text-xs font-mono flex items-center gap-1.5 transition-colors"
+                    title="Freeze updates to comfortably read output without moving">
+                <span id="freeze-icon">⏸️</span>
+                <span id="freeze-label">Freeze</span>
+                <span id="freeze-counter" class="hidden px-1.5 py-0.2 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded text-[10px]">0</span>
+            </button>
+
+            <!-- Clear Button -->
+            <button onclick="clearAllTelemetry()" 
+                    class="px-2 py-1 rounded-md bg-gray-800/60 hover:bg-gray-700/80 text-gray-400 hover:text-gray-200 border border-gray-700/60 text-xs transition-colors"
+                    title="Clear visible logs and reset displays">
+                🧹
+            </button>
         </div>
     </div>
 
-    <div class="flex flex-1 overflow-hidden space-x-4">
-        <!-- System Log (Events) -->
-        <div class="w-1/3 flex flex-col border-r border-gray-700 pr-4">
-            <h3 class="text-xs uppercase text-gray-500 mb-2">System Events</h3>
-            <div id="telemetry-log" class="flex-1 overflow-y-auto text-xs space-y-1 scrollbar-thin scrollbar-thumb-gray-700">
-                <!-- Events appended here -->
+    <!-- Secondary Filter & Search Sub-bar -->
+    <div class="telemetry-filter-bar bg-gray-900/40 dark:bg-gray-900/40 border-b border-gray-800/80 px-4 py-1.5 flex flex-wrap justify-between items-center gap-2 text-xs">
+        <div class="flex items-center space-x-3">
+            <span class="text-gray-400 text-[11px] flex items-center gap-1 font-mono">
+                <span class="inline-block w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+                <span>Active Office Desks:</span>
+                <span id="desk-count-badge" class="font-bold text-gray-200">0</span>
+            </span>
+            <div id="spotlight-selector-container" class="hidden items-center space-x-1.5">
+                <label for="spotlight-agent-select" class="text-gray-400 font-mono text-[11px]">Focus Agent:</label>
+                <select id="spotlight-agent-select" onchange="onSpotlightAgentChange(this.value)" 
+                        class="bg-gray-800 text-gray-200 border border-gray-700 rounded px-2 py-0.5 text-xs focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                    <!-- Populated dynamically -->
+                </select>
             </div>
         </div>
 
-        <!-- Live Feed (Text Streaming) -->
-        <div class="w-2/3 flex flex-col">
-            <h3 class="text-xs uppercase text-gray-500 mb-2">Live Agent Stream</h3>
-            <div id="telemetry-stream-feed" class="flex-1 overflow-y-auto p-2 bg-black rounded border border-gray-800 text-sm whitespace-pre-wrap scrollbar-thin scrollbar-thumb-gray-700">
-                <!-- Live text chunks here -->
+        <div class="flex items-center space-x-2">
+            <div class="relative">
+                <input type="text" id="telemetry-search-input" oninput="onTelemetrySearch(this.value)" 
+                       placeholder="Filter by agent or keyword..." 
+                       class="bg-gray-800/90 text-gray-200 border border-gray-700 rounded pl-6 pr-2.5 py-0.5 text-[11px] focus:ring-1 focus:ring-indigo-500 focus:outline-none w-44 md:w-56 placeholder-gray-500 font-mono">
+                <svg class="w-3 h-3 text-gray-500 absolute left-2 top-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
             </div>
         </div>
+    </div>
+
+    <!-- Main Viewport Area -->
+    <div id="telemetry-viewport" class="flex-1 overflow-hidden relative p-3 bg-gray-950/70">
+
+        <!-- 1. Office Bullpen View (Multi-Desk Grid) -->
+        <div id="view-bullpen" class="h-full overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-gray-800">
+            <div id="agent-desks-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 pb-4">
+                <!-- Dynamic Agent Desk Cards Populated Here -->
+            </div>
+            <div id="bullpen-empty-state" class="hidden flex-col items-center justify-center h-full py-16 text-center text-gray-500">
+                <div class="text-3xl mb-2">🏢</div>
+                <div class="text-sm font-semibold text-gray-400">Office Bullpen is Idle</div>
+                <div class="text-xs text-gray-600 mt-1 max-w-sm">No agent activity yet. Start a chat turn or run an orchestration command to see agent desks activate live.</div>
+            </div>
+        </div>
+
+        <!-- 2. Spotlight View (Single Agent Deep Inspection) -->
+        <div id="view-spotlight" class="hidden h-full flex-col overflow-hidden">
+            <div id="spotlight-content" class="flex-1 flex flex-col md:flex-row gap-3 overflow-hidden">
+                <!-- Left Pane: Reasoning Trace -->
+                <div class="w-full md:w-1/2 flex flex-col bg-gray-900/60 border border-amber-900/40 rounded-xl overflow-hidden shadow-lg">
+                    <div class="px-3 py-2 bg-amber-950/40 border-b border-amber-900/50 flex justify-between items-center text-xs">
+                        <span class="font-bold text-amber-300 flex items-center gap-1.5">
+                            <span>🧠</span> <span>Live Reasoning & Thinking Trace</span>
+                        </span>
+                        <span id="spotlight-thought-size" class="text-[10px] font-mono text-amber-400/70">0 chars</span>
+                    </div>
+                    <div id="spotlight-thought-scroll" class="flex-1 overflow-y-auto p-3 font-mono text-xs text-amber-200/90 leading-relaxed whitespace-pre-wrap break-words bg-gray-950/80 scrollbar-thin scrollbar-thumb-amber-900/60">
+                        <span class="text-gray-600 italic">No reasoning trace generated for this turn.</span>
+                    </div>
+                </div>
+
+                <!-- Right Pane: Output & Action Stream -->
+                <div class="w-full md:w-1/2 flex flex-col bg-gray-900/60 border border-gray-800 rounded-xl overflow-hidden shadow-lg">
+                    <div class="px-3 py-2 bg-gray-900/80 border-b border-gray-800 flex justify-between items-center text-xs">
+                        <span class="font-bold text-emerald-300 flex items-center gap-1.5">
+                            <span>💬</span> <span>Generated Output & Tool Execution</span>
+                        </span>
+                        <span id="spotlight-output-size" class="text-[10px] font-mono text-gray-400">0 chars</span>
+                    </div>
+                    <div id="spotlight-output-scroll" class="flex-1 overflow-y-auto p-3 font-mono text-xs text-gray-200 leading-relaxed whitespace-pre-wrap break-words bg-gray-950/80 scrollbar-thin scrollbar-thumb-gray-800">
+                        <span class="text-gray-600 italic">No response text generated yet.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Flight Recorder View (Global Chronological Audit Log) -->
+        <div id="view-audit" class="hidden h-full flex-col bg-gray-900/40 border border-gray-800 rounded-xl overflow-hidden shadow-xl">
+            <div class="px-4 py-2 bg-gray-900/80 border-b border-gray-800 flex justify-between items-center text-xs">
+                <span class="font-bold text-gray-200 flex items-center gap-1.5">
+                    <span>📜</span> <span>Global Flight Recorder & Macro Audit Trail</span>
+                </span>
+                <span id="audit-log-count" class="text-[10px] font-mono text-gray-400">0 total events</span>
+            </div>
+            <div id="audit-log-scroll" class="flex-1 overflow-y-auto p-3 space-y-2 font-mono text-xs scrollbar-thin scrollbar-thumb-gray-800 bg-gray-950/90">
+                <!-- Incremental Audit Entries Appended Here -->
+            </div>
+        </div>
+
     </div>
 </div>
 
 <script>
-    (function() {
-        const log = document.getElementById('telemetry-log');
-        const feed = document.getElementById('telemetry-stream-feed');
-        const status = document.getElementById('telemetry-status');
-        let eventSource = null;
+(function() {
+    // --- State Management ---
+    let currentView = 'bullpen';
+    let isFrozen = false;
+    let queuedEventsCount = 0;
+    let lastSinceId = 0;
+    let searchQuery = '';
+    let spotlightAgentName = null;
 
-        function connect() {
-            // No persistent connection needed for polling
-            status.innerText = "● Polling Active";
-            status.classList.remove('text-yellow-500');
-            status.classList.add('text-green-500');
-            
-            // Poll immediately and then every 2 seconds
-            pollTelemetry();
-            window.telemetryInterval = setInterval(pollTelemetry, 2000);
+    // Agent Store: { [agentName]: { name, model, status, currentActivity, thought, output, tools: [], autoScroll: true, activeTab: 'output', lastUpdated: Date.now() } }
+    const agentsStore = {};
+    const auditEvents = [];
+    const knownAgentsSet = new Set();
+    let totalToolsExecuted = 0;
+
+    // DOM Elements
+    const statActiveAgents = document.getElementById('stat-active-agents');
+    const statToolsCount = document.getElementById('stat-tools-count');
+    const statSystemState = document.getElementById('stat-system-state');
+    const deskCountBadge = document.getElementById('desk-count-badge');
+    const desksGrid = document.getElementById('agent-desks-grid');
+    const bullpenEmptyState = document.getElementById('bullpen-empty-state');
+    
+    const viewBullpen = document.getElementById('view-bullpen');
+    const viewSpotlight = document.getElementById('view-spotlight');
+    const viewAudit = document.getElementById('view-audit');
+    
+    const tabBullpen = document.getElementById('view-tab-bullpen');
+    const tabSpotlight = document.getElementById('view-tab-spotlight');
+    const tabAudit = document.getElementById('view-tab-audit');
+    
+    const btnFreeze = document.getElementById('btn-freeze-stream');
+    const freezeIcon = document.getElementById('freeze-icon');
+    const freezeLabel = document.getElementById('freeze-label');
+    const freezeCounter = document.getElementById('freeze-counter');
+    
+    const spotlightSelectorContainer = document.getElementById('spotlight-selector-container');
+    const spotlightAgentSelect = document.getElementById('spotlight-agent-select');
+    const spotlightThoughtScroll = document.getElementById('spotlight-thought-scroll');
+    const spotlightOutputScroll = document.getElementById('spotlight-output-scroll');
+    const spotlightThoughtSize = document.getElementById('spotlight-thought-size');
+    const spotlightOutputSize = document.getElementById('spotlight-output-size');
+    const auditLogScroll = document.getElementById('audit-log-scroll');
+    const auditLogCount = document.getElementById('audit-log-count');
+
+    // Helper: Persona Icon & Role Resolver
+    function getAgentRoleIcon(agentName) {
+        const name = (agentName || '').toLowerCase();
+        if (name.includes('orchestrator') || name.includes('director')) return '🛰️';
+        if (name.includes('project_manager') || name.includes('manager') || name.includes('pm')) return '👔';
+        if (name.includes('architect')) return '🏗️';
+        if (name.includes('developer') || name.includes('coder') || name.includes('engineer')) return '💻';
+        if (name.includes('tester') || name.includes('qa') || name.includes('validator')) return '🧪';
+        if (name.includes('researcher') || name.includes('analyst')) return '🔬';
+        if (name.includes('writer') || name.includes('doc')) return '📝';
+        if (name.includes('security')) return '🛡️';
+        return '🤖';
+    }
+
+    function getStatusBadgeDetails(status, isGenerating) {
+        if (isGenerating || status === 'streaming') {
+            return { label: 'STREAMING', colorClass: 'bg-emerald-950/90 text-emerald-400 border-emerald-700/80 animate-pulse' };
+        }
+        if (status === 'thinking') {
+            return { label: 'THINKING', colorClass: 'bg-amber-950/90 text-amber-300 border-amber-700/80 animate-pulse' };
+        }
+        if (status === 'tool_execution') {
+            return { label: 'RUNNING TOOL', colorClass: 'bg-purple-950/90 text-purple-300 border-purple-700/80 animate-pulse' };
+        }
+        if (status === 'delegating') {
+            return { label: 'DELEGATING', colorClass: 'bg-indigo-950/90 text-indigo-300 border-indigo-700/80' };
+        }
+        if (status === 'error') {
+            return { label: 'ERROR', colorClass: 'bg-red-950/90 text-red-300 border-red-700/80' };
+        }
+        return { label: 'IDLE', colorClass: 'bg-gray-800 text-gray-400 border-gray-700' };
+    }
+
+    // View Switching
+    window.setTelemetryView = function(viewName) {
+        currentView = viewName;
+        
+        viewBullpen.classList.add('hidden');
+        viewSpotlight.classList.add('hidden');
+        viewAudit.classList.add('hidden');
+        
+        tabBullpen.className = "px-2.5 py-1 rounded-md font-medium transition-all text-gray-400 hover:text-gray-200 flex items-center gap-1";
+        tabSpotlight.className = "px-2.5 py-1 rounded-md font-medium transition-all text-gray-400 hover:text-gray-200 flex items-center gap-1";
+        tabAudit.className = "px-2.5 py-1 rounded-md font-medium transition-all text-gray-400 hover:text-gray-200 flex items-center gap-1";
+        spotlightSelectorContainer.classList.add('hidden');
+
+        if (viewName === 'bullpen') {
+            viewBullpen.classList.remove('hidden');
+            tabBullpen.className = "px-2.5 py-1 rounded-md font-medium transition-all bg-indigo-600 text-white shadow-sm flex items-center gap-1";
+        } else if (viewName === 'spotlight') {
+            viewSpotlight.classList.remove('hidden');
+            tabSpotlight.className = "px-2.5 py-1 rounded-md font-medium transition-all bg-indigo-600 text-white shadow-sm flex items-center gap-1";
+            spotlightSelectorContainer.classList.remove('hidden');
+            updateSpotlightView();
+        } else if (viewName === 'audit') {
+            viewAudit.classList.remove('hidden');
+            tabAudit.className = "px-2.5 py-1 rounded-md font-medium transition-all bg-indigo-600 text-white shadow-sm flex items-center gap-1";
+        }
+    };
+
+    // Freeze Stream Toggle
+    window.toggleTelemetryFreeze = function() {
+        isFrozen = !isFrozen;
+        if (isFrozen) {
+            btnFreeze.classList.add('bg-amber-900/60', 'text-amber-300', 'border-amber-700/80');
+            btnFreeze.classList.remove('bg-gray-800', 'text-gray-200', 'border-gray-700');
+            freezeIcon.textContent = "▶️";
+            freezeLabel.textContent = "Resume";
+            freezeCounter.classList.remove('hidden');
+            freezeCounter.textContent = "0";
+            queuedEventsCount = 0;
+        } else {
+            btnFreeze.classList.remove('bg-amber-900/60', 'text-amber-300', 'border-amber-700/80');
+            btnFreeze.classList.add('bg-gray-800', 'text-gray-200', 'border-gray-700');
+            freezeIcon.textContent = "⏸️";
+            freezeLabel.textContent = "Freeze";
+            freezeCounter.classList.add('hidden');
+            queuedEventsCount = 0;
+            renderAllAgentDesks();
+            updateSpotlightView();
+        }
+    };
+
+    // Spotlight Handlers
+    window.openAgentInSpotlight = function(agentName) {
+        spotlightAgentName = agentName;
+        setTelemetryView('spotlight');
+        if (spotlightAgentSelect) spotlightAgentSelect.value = agentName;
+        updateSpotlightView();
+    };
+
+    window.onSpotlightAgentChange = function(agentName) {
+        spotlightAgentName = agentName;
+        updateSpotlightView();
+    };
+
+    function updateSpotlightView() {
+        if (!spotlightAgentName && knownAgentsSet.size > 0) {
+            spotlightAgentName = Array.from(knownAgentsSet)[0];
+        }
+        if (!spotlightAgentName) {
+            spotlightThoughtScroll.innerHTML = `<div class="text-gray-500 italic p-4">No agents available for Spotlight.</div>`;
+            spotlightOutputScroll.innerHTML = `<div class="text-gray-500 italic p-4">No agents available for Spotlight.</div>`;
+            return;
         }
 
-        async function pollTelemetry() {
-            try {
-                const response = await fetch('/telemetry/poll');
-                const data = await response.json();
-                if (data.status === 'success') {
-                    // Process all events in the buffer
-                    // To prevent duplication, we could track processed event IDs, 
-                    // but for a simple log, clear and redraw or append new is fine.
-                    // For now, let's clear and redraw to keep it simple and consistent.
-                    renderAllEvents(data.events);
+        const agent = agentsStore[spotlightAgentName];
+        if (!agent) return;
+
+        const thoughtText = agent.thought || '';
+        const outputText = agent.output || '';
+
+        spotlightThoughtSize.textContent = `${thoughtText.length} chars`;
+        spotlightOutputSize.textContent = `${outputText.length} chars`;
+
+        spotlightThoughtScroll.textContent = thoughtText || '(No reasoning trace generated for this turn)';
+        spotlightOutputScroll.textContent = outputText || '(No output stream generated yet)';
+
+        if (agent.autoScroll) {
+            spotlightThoughtScroll.scrollTop = spotlightThoughtScroll.scrollHeight;
+            spotlightOutputScroll.scrollTop = spotlightOutputScroll.scrollHeight;
+        }
+    }
+
+    // Search Filter
+    window.onTelemetrySearch = function(query) {
+        searchQuery = (query || '').toLowerCase();
+        renderAllAgentDesks();
+    };
+
+    // Clear All
+    window.clearAllTelemetry = function() {
+        for (const name in agentsStore) {
+            agentsStore[name].thought = '';
+            agentsStore[name].output = '';
+            agentsStore[name].tools = [];
+            agentsStore[name].currentActivity = 'Cleared';
+        }
+        auditEvents.length = 0;
+        auditLogScroll.innerHTML = '';
+        auditLogCount.textContent = '0 total events';
+        totalToolsExecuted = 0;
+        statToolsCount.textContent = '0';
+        renderAllAgentDesks();
+        updateSpotlightView();
+    };
+
+    // Desk Sub-tab Switcher
+    window.switchDeskTab = function(agentName, tabName) {
+        if (!agentsStore[agentName]) return;
+        agentsStore[agentName].activeTab = tabName;
+        updateAgentDeskCard(agentName);
+    };
+
+    // Jump to latest auto-scroll trigger
+    window.resumeAgentAutoScroll = function(agentName) {
+        if (!agentsStore[agentName]) return;
+        agentsStore[agentName].autoScroll = true;
+        const card = document.getElementById(`desk-card-${escapeId(agentName)}`);
+        if (!card) return;
+        
+        const scrollContainer = card.querySelector('.desk-content-scroller');
+        const jumpPill = card.querySelector('.desk-jump-pill');
+        if (scrollContainer) {
+            scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'smooth' });
+        }
+        if (jumpPill) jumpPill.classList.add('hidden');
+    };
+
+    function escapeId(str) {
+        return (str || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+    }
+
+    // Core Polling Loop
+    async function pollTelemetry() {
+        try {
+            const url = `/telemetry/poll?since_id=${lastSinceId}`;
+            const response = await fetch(url);
+            if (!response.ok) return;
+            const data = await response.json();
+
+            if (data.status === 'success') {
+                if (data.since_id > lastSinceId) {
+                    lastSinceId = data.since_id;
                 }
-            } catch (err) {
-                console.error("Telemetry poll failed:", err);
-            }
-        }
 
-        function renderAllEvents(events) {
-            // To prevent screen flicker, only append if new events exist
-            // This is a simple implementation
-            log.innerHTML = '';
-            feed.innerHTML = '';
-            events.forEach(handleTelemetryEvent);
-        }
+                // Synchronize active instance roster
+                handleInstanceMetadata(data.active_instances || []);
 
-        function handleTelemetryEvent(data) {
-            const { agent, type, content, timestamp } = data;
-            
-            // 1. Log System Event
-            if (type !== 'chunk' && type !== 'thinking') {
-                const entry = document.createElement('div');
-                entry.className = "hover:bg-gray-800 p-1 rounded";
-                
-                let color = "text-blue-400";
-                if (type === 'error') color = "text-red-500";
-                if (type === 'tool_result') color = "text-purple-400";
-                if (type === 'finish') color = "text-white font-bold";
-
-                entry.innerHTML = `<span class="text-gray-600">[${timestamp}]</span> <span class="font-bold">${agent}:</span> <span class="${color}">${type.toUpperCase()}</span>`;
-                
-                if (type === 'status' || type === 'error') {
-                    entry.innerHTML += `<div class="text-gray-400 pl-4">${content}</div>`;
+                // Process structured agent states
+                if (data.agent_states) {
+                    handleAgentStates(data.agent_states);
                 }
-                
-                log.appendChild(entry);
-                log.scrollTop = log.scrollHeight;
-            }
 
-            // 2. Feed Live Stream
-            if (type === 'chunk' || type === 'thinking') {
-                const prefix = type === 'thinking' ? '[THOUGHT] ' : '';
-                const color = type === 'thinking' ? 'text-gray-500 italic' : 'text-green-400';
-                
-                // If it's a new agent or type, maybe add a marker
-                // For simplicity, just append
-                const span = document.createElement('span');
-                span.className = color;
-                span.innerText = content;
-                feed.appendChild(span);
-                
-                // Auto-scroll if near bottom
-                if (feed.scrollHeight - feed.scrollTop - feed.clientHeight < 100) {
-                    feed.scrollTop = feed.scrollHeight;
+                // Process incremental raw events
+                if (data.events && data.events.length > 0) {
+                    if (isFrozen) {
+                        queuedEventsCount += data.events.length;
+                        freezeCounter.textContent = `${queuedEventsCount}`;
+                    } else {
+                        processIncomingEvents(data.events);
+                    }
                 }
             }
-            
-            if (type === 'finish' || type === 'error') {
-                feed.innerHTML += `\n\n--- TURN END [${agent}] ---\n\n`;
-                feed.scrollTop = feed.scrollHeight;
-            }
+        } catch (err) {
+            console.warn("Telemetry poll error:", err);
         }
+    }
 
-        window.clearTelemetry = () => {
-            log.innerHTML = '';
-            feed.innerHTML = '';
-        };
+    function handleInstanceMetadata(instances) {
+        statActiveAgents.textContent = instances.length;
+        deskCountBadge.textContent = instances.length;
 
-        // Connect on load
-        connect();
+        let anyGenerating = instances.some(i => i.is_generating);
+        statSystemState.textContent = anyGenerating ? "GENERATING" : "IDLE";
+        statSystemState.className = anyGenerating ? "font-bold text-amber-400 animate-pulse" : "font-bold text-sky-400";
 
-        // Cleanup on remove
-        document.body.addEventListener('htmx:beforeCleanupElement', (evt) => {
-            if (evt.detail.target.id === 'telemetry-dashboard') {
-                if (window.telemetryInterval) clearInterval(window.telemetryInterval);
+        instances.forEach(inst => {
+            if (!agentsStore[inst.name]) {
+                agentsStore[inst.name] = {
+                    name: inst.name,
+                    model: inst.selected_model || 'Default',
+                    status: inst.is_generating ? 'streaming' : 'idle',
+                    currentActivity: inst.is_generating ? 'Generating...' : 'Idle',
+                    thought: '',
+                    output: '',
+                    tools: [],
+                    autoScroll: true,
+                    activeTab: 'output',
+                    isGenerating: inst.is_generating,
+                    lastUpdated: Date.now()
+                };
+            } else {
+                agentsStore[inst.name].model = inst.selected_model || agentsStore[inst.name].model;
+                agentsStore[inst.name].isGenerating = inst.is_generating;
+            }
+
+            if (!knownAgentsSet.has(inst.name)) {
+                knownAgentsSet.add(inst.name);
+                const opt = document.createElement('option');
+                opt.value = inst.name;
+                opt.textContent = `${getAgentRoleIcon(inst.name)} ${inst.name}`;
+                spotlightAgentSelect.appendChild(opt);
+                if (!spotlightAgentName) spotlightAgentName = inst.name;
             }
         });
-    })();
+    }
+
+    function handleAgentStates(states) {
+        for (const [name, state] of Object.entries(states)) {
+            if (!agentsStore[name]) {
+                agentsStore[name] = {
+                    name: name,
+                    model: 'Default',
+                    status: state.status || 'idle',
+                    currentActivity: state.current_activity || 'Idle',
+                    thought: state.current_thought || '',
+                    output: state.current_output || '',
+                    tools: state.recent_actions || [],
+                    autoScroll: true,
+                    activeTab: 'output',
+                    isGenerating: state.status === 'streaming' || state.status === 'thinking',
+                    lastUpdated: Date.now()
+                };
+            } else {
+                const ag = agentsStore[name];
+                ag.status = state.status || ag.status;
+                ag.currentActivity = state.current_activity || ag.currentActivity;
+                if (state.current_thought && state.current_thought.length > ag.thought.length) {
+                    ag.thought = state.current_thought;
+                }
+                if (state.current_output && state.current_output.length > ag.output.length) {
+                    ag.output = state.current_output;
+                }
+                if (state.recent_actions && state.recent_actions.length > 0) {
+                    ag.tools = state.recent_actions;
+                }
+            }
+
+            if (!knownAgentsSet.has(name)) {
+                knownAgentsSet.add(name);
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = `${getAgentRoleIcon(name)} ${name}`;
+                spotlightAgentSelect.appendChild(opt);
+                if (!spotlightAgentName) spotlightAgentName = name;
+            }
+        }
+    }
+
+    function processIncomingEvents(events) {
+        let hasAuditChange = false;
+
+        events.forEach(evt => {
+            const agentName = evt.agent || 'SYSTEM';
+            if (!agentsStore[agentName]) {
+                agentsStore[agentName] = {
+                    name: agentName,
+                    model: 'Default',
+                    status: 'idle',
+                    currentActivity: 'Active',
+                    thought: '',
+                    output: '',
+                    tools: [],
+                    autoScroll: true,
+                    activeTab: 'output',
+                    isGenerating: false,
+                    lastUpdated: Date.now()
+                };
+            }
+
+            const ag = agentsStore[agentName];
+            ag.lastUpdated = Date.now();
+
+            if (evt.type === 'turn_start') {
+                ag.thought = '';
+                ag.output = '';
+                ag.status = 'working';
+                ag.currentActivity = 'Started generation turn';
+            } else if (evt.type === 'thinking') {
+                ag.thought += evt.content;
+                ag.status = 'thinking';
+                ag.currentActivity = '🧠 Reasoning...';
+            } else if (evt.type === 'chunk') {
+                ag.output += evt.content;
+                ag.status = 'streaming';
+                ag.currentActivity = '💬 Streaming response...';
+            } else if (evt.type === 'tool_start') {
+                ag.status = 'tool_execution';
+                const toolName = typeof evt.content === 'object' ? evt.content.name : evt.content;
+                ag.currentActivity = `⚙️ Executing tool: ${toolName}`;
+            } else if (evt.type === 'tool_result') {
+                totalToolsExecuted++;
+                statToolsCount.textContent = totalToolsExecuted;
+                ag.status = 'tool_execution';
+                const toolName = typeof evt.content === 'object' ? evt.content.name : 'tool';
+                const preview = typeof evt.content === 'object' ? evt.content.result_preview : String(evt.content);
+                ag.tools.unshift({ name: toolName, preview: preview, time: evt.timestamp });
+                if (ag.tools.length > 25) ag.tools.pop();
+                ag.currentActivity = `⚙️ Completed: ${toolName}`;
+            } else if (evt.type === 'status') {
+                ag.currentActivity = String(evt.content);
+            } else if (evt.type === 'finish' || evt.type === 'stopped') {
+                ag.status = 'idle';
+                ag.currentActivity = 'Turn complete (Idle)';
+            } else if (evt.type === 'error') {
+                ag.status = 'error';
+                ag.currentActivity = `❌ Error: ${String(evt.content).slice(0, 60)}`;
+            }
+
+            // Append to Flight Recorder / Audit Log for macro events
+            if (evt.type !== 'chunk' && evt.type !== 'thinking') {
+                auditEvents.push(evt);
+                appendAuditEventNode(evt);
+                hasAuditChange = true;
+            }
+        });
+
+        if (hasAuditChange) {
+            auditLogCount.textContent = `${auditEvents.length} total events`;
+        }
+
+        renderAllAgentDesks();
+        if (currentView === 'spotlight') {
+            updateSpotlightView();
+        }
+    }
+
+    function appendAuditEventNode(evt) {
+        if (!auditLogScroll) return;
+        const entry = document.createElement('div');
+        entry.className = "telemetry-event-card bg-gray-900/80 border border-gray-800/90 p-2 rounded-lg hover:border-gray-700 transition-colors text-xs";
+        
+        let typeBadgeClass = "bg-blue-950 text-blue-400 border-blue-800/80";
+        if (evt.type === 'error') typeBadgeClass = "bg-red-950 text-red-400 border-red-800/80";
+        if (evt.type === 'tool_result') typeBadgeClass = "bg-purple-950 text-purple-400 border-purple-800/80";
+        if (evt.type === 'tool_start') typeBadgeClass = "bg-purple-950 text-purple-300 border-purple-800/80";
+        if (evt.type === 'finish') typeBadgeClass = "bg-emerald-950 text-emerald-400 border-emerald-800/80";
+        if (evt.type === 'status') typeBadgeClass = "bg-amber-950 text-amber-400 border-amber-800/80";
+
+        let contentStr = typeof evt.content === 'object' ? JSON.stringify(evt.content) : evt.content;
+
+        entry.innerHTML = `
+            <div class="flex justify-between items-center mb-1">
+                <span class="text-gray-500 text-[10px] font-mono">[${evt.timestamp}]</span>
+                <span class="font-bold text-indigo-300 text-[11px]">${getAgentRoleIcon(evt.agent)} ${evt.agent}</span>
+                <span class="px-1.5 py-0.2 text-[9px] font-mono border rounded ${typeBadgeClass}">${evt.type.toUpperCase()}</span>
+            </div>
+            <div class="text-gray-300 text-[11px] font-mono break-words leading-relaxed">${contentStr}</div>
+        `;
+
+        auditLogScroll.appendChild(entry);
+        auditLogScroll.scrollTop = auditLogScroll.scrollHeight;
+    }
+
+    // Render & Update Agent Desk Cards in Bullpen Grid
+    function renderAllAgentDesks() {
+        const agentNames = Object.keys(agentsStore);
+        
+        if (agentNames.length === 0) {
+            desksGrid.innerHTML = '';
+            bullpenEmptyState.classList.remove('hidden');
+            bullpenEmptyState.classList.add('flex');
+            return;
+        }
+
+        bullpenEmptyState.classList.add('hidden');
+        bullpenEmptyState.classList.remove('flex');
+
+        agentNames.forEach(name => {
+            const ag = agentsStore[name];
+            const isMatch = !searchQuery || 
+                            name.toLowerCase().includes(searchQuery) || 
+                            (ag.thought && ag.thought.toLowerCase().includes(searchQuery)) ||
+                            (ag.output && ag.output.toLowerCase().includes(searchQuery));
+
+            const cardId = `desk-card-${escapeId(name)}`;
+            let card = document.getElementById(cardId);
+
+            if (!isMatch) {
+                if (card) card.style.display = 'none';
+                return;
+            }
+
+            if (!card) {
+                card = createAgentDeskCardElement(name);
+                desksGrid.appendChild(card);
+            } else {
+                card.style.display = 'flex';
+            }
+
+            updateAgentDeskCard(name);
+        });
+    }
+
+    function createAgentDeskCardElement(agentName) {
+        const ag = agentsStore[agentName];
+        const card = document.createElement('div');
+        card.id = `desk-card-${escapeId(agentName)}`;
+        card.className = "telemetry-panel flex flex-col bg-gray-900/70 border border-gray-800 rounded-xl overflow-hidden shadow-lg h-[340px] transition-all hover:border-gray-700";
+
+        card.innerHTML = `
+            <!-- Card Header -->
+            <div class="px-3 py-2 bg-gray-900/90 border-b border-gray-800 flex justify-between items-center select-none">
+                <div class="flex items-center space-x-2 truncate">
+                    <span class="text-base">${getAgentRoleIcon(agentName)}</span>
+                    <span class="font-bold text-gray-100 text-xs truncate max-w-[130px]" title="${agentName}">${agentName}</span>
+                    <span class="text-[10px] font-mono text-indigo-300/80 px-1.5 py-0.2 bg-indigo-950/60 border border-indigo-800/40 rounded truncate max-w-[90px]">${ag.model}</span>
+                </div>
+                <div class="flex items-center space-x-1.5">
+                    <span class="desk-status-badge px-2 py-0.5 text-[9px] font-mono border rounded-full">IDLE</span>
+                    <button onclick="openAgentInSpotlight('${agentName}')" class="p-1 text-gray-400 hover:text-indigo-300 transition-colors" title="Focus in Spotlight View">
+                        🎯
+                    </button>
+                </div>
+            </div>
+
+            <!-- Live Stage Ticker -->
+            <div class="desk-ticker px-3 py-1.5 bg-gray-950/80 border-b border-gray-800/60 flex items-center justify-between text-[11px] font-mono text-gray-300">
+                <span class="desk-ticker-text truncate">Idle</span>
+                <span class="desk-char-count text-[9px] text-gray-500 font-mono ml-2 shrink-0">0 chars</span>
+            </div>
+
+            <!-- Sub-Tabs Bar -->
+            <div class="px-3 pt-1.5 pb-1 bg-gray-900/40 border-b border-gray-800/60 flex items-center space-x-1 text-[10px] font-mono">
+                <button class="tab-btn-output px-2 py-0.5 rounded transition-all bg-indigo-900/60 text-indigo-200 border border-indigo-700/60 font-semibold" 
+                        onclick="switchDeskTab('${agentName}', 'output')">
+                    💬 Output
+                </button>
+                <button class="tab-btn-thoughts px-2 py-0.5 rounded transition-all text-gray-400 hover:text-amber-300" 
+                        onclick="switchDeskTab('${agentName}', 'thoughts')">
+                    🧠 Thoughts
+                </button>
+                <button class="tab-btn-tools px-2 py-0.5 rounded transition-all text-gray-400 hover:text-purple-300" 
+                        onclick="switchDeskTab('${agentName}', 'tools')">
+                    🛠️ Tools (<span class="tool-count">0</span>)
+                </button>
+            </div>
+
+            <!-- Main Content Container with Smart Scroller -->
+            <div class="relative flex-1 overflow-hidden bg-gray-950/90">
+                <div class="desk-content-scroller h-full overflow-y-auto p-2.5 font-mono text-xs text-gray-200 leading-relaxed whitespace-pre-wrap break-words scrollbar-thin scrollbar-thumb-gray-800">
+                    <span class="text-gray-600 italic">No output yet.</span>
+                </div>
+
+                <!-- Floating Jump to Latest Button -->
+                <button onclick="resumeAgentAutoScroll('${agentName}')" 
+                        class="desk-jump-pill hidden absolute bottom-2 right-2 px-2.5 py-1 bg-indigo-600/90 hover:bg-indigo-500 text-white rounded-full shadow-lg text-[10px] font-mono items-center gap-1 transition-all">
+                    <span>↓</span> <span>Latest</span>
+                </button>
+            </div>
+        `;
+
+        // Attach scroll listener for smart auto-scroll
+        const scroller = card.querySelector('.desk-content-scroller');
+        const jumpPill = card.querySelector('.desk-jump-pill');
+
+        scroller.addEventListener('scroll', () => {
+            const isAtBottom = (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) < 25;
+            if (isAtBottom) {
+                agentsStore[agentName].autoScroll = true;
+                jumpPill.classList.add('hidden');
+                jumpPill.classList.remove('flex');
+            } else {
+                agentsStore[agentName].autoScroll = false;
+                jumpPill.classList.remove('hidden');
+                jumpPill.classList.add('flex');
+            }
+        });
+
+        return card;
+    }
+
+    function updateAgentDeskCard(agentName) {
+        const ag = agentsStore[agentName];
+        const cardId = `desk-card-${escapeId(agentName)}`;
+        const card = document.getElementById(cardId);
+        if (!card) return;
+
+        // Status Badge
+        const statusBadge = card.querySelector('.desk-status-badge');
+        const badgeDetails = getStatusBadgeDetails(ag.status, ag.isGenerating);
+        statusBadge.textContent = badgeDetails.label;
+        statusBadge.className = `desk-status-badge px-2 py-0.5 text-[9px] font-mono border rounded-full ${badgeDetails.colorClass}`;
+
+        // Ticker
+        const ticker = card.querySelector('.desk-ticker-text');
+        ticker.textContent = ag.currentActivity || 'Idle';
+        ticker.title = ag.currentActivity || 'Idle';
+
+        // Char count
+        const charCount = card.querySelector('.desk-char-count');
+        const totalChars = (ag.output ? ag.output.length : 0) + (ag.thought ? ag.thought.length : 0);
+        charCount.textContent = `${totalChars} chars`;
+
+        // Tool count in tab
+        const toolCountSpan = card.querySelector('.tool-count');
+        if (toolCountSpan) toolCountSpan.textContent = `${ag.tools ? ag.tools.length : 0}`;
+
+        // Tab Button Classes
+        const btnOutput = card.querySelector('.tab-btn-output');
+        const btnThoughts = card.querySelector('.tab-btn-thoughts');
+        const btnTools = card.querySelector('.tab-btn-tools');
+
+        btnOutput.className = "tab-btn-output px-2 py-0.5 rounded transition-all text-gray-400 hover:text-indigo-300";
+        btnThoughts.className = "tab-btn-thoughts px-2 py-0.5 rounded transition-all text-gray-400 hover:text-amber-300";
+        btnTools.className = "tab-btn-tools px-2 py-0.5 rounded transition-all text-gray-400 hover:text-purple-300";
+
+        if (ag.activeTab === 'output') {
+            btnOutput.className = "tab-btn-output px-2 py-0.5 rounded transition-all bg-indigo-900/60 text-indigo-200 border border-indigo-700/60 font-semibold";
+        } else if (ag.activeTab === 'thoughts') {
+            btnThoughts.className = "tab-btn-thoughts px-2 py-0.5 rounded transition-all bg-amber-950/70 text-amber-200 border border-amber-700/60 font-semibold";
+        } else if (ag.activeTab === 'tools') {
+            btnTools.className = "tab-btn-tools px-2 py-0.5 rounded transition-all bg-purple-950/70 text-purple-200 border border-purple-700/60 font-semibold";
+        }
+
+        // Content Area Rendering
+        const scroller = card.querySelector('.desk-content-scroller');
+        if (!scroller) return;
+
+        if (ag.activeTab === 'output') {
+            scroller.className = "desk-content-scroller h-full overflow-y-auto p-2.5 font-mono text-xs text-gray-200 leading-relaxed whitespace-pre-wrap break-words scrollbar-thin scrollbar-thumb-gray-800";
+            scroller.textContent = ag.output || '(No output text yet)';
+        } else if (ag.activeTab === 'thoughts') {
+            scroller.className = "desk-content-scroller h-full overflow-y-auto p-2.5 font-mono text-xs text-amber-200/90 leading-relaxed whitespace-pre-wrap break-words bg-amber-950/20 scrollbar-thin scrollbar-thumb-amber-900/60";
+            scroller.textContent = ag.thought || '(No reasoning trace generated)';
+        } else if (ag.activeTab === 'tools') {
+            scroller.className = "desk-content-scroller h-full overflow-y-auto p-2 space-y-1.5 font-mono text-xs scrollbar-thin scrollbar-thumb-purple-900/60";
+            if (!ag.tools || ag.tools.length === 0) {
+                scroller.innerHTML = `<span class="text-gray-500 italic p-2">No tools executed yet.</span>`;
+            } else {
+                scroller.innerHTML = ag.tools.map(tool => `
+                    <div class="bg-gray-900/90 border border-purple-900/50 p-2 rounded text-[11px] hover:border-purple-700 transition-colors">
+                        <div class="flex justify-between items-center mb-0.5">
+                            <span class="font-bold text-purple-300">⚙️ ${tool.name}</span>
+                            <span class="text-[9px] text-gray-500">${tool.time || ''}</span>
+                        </div>
+                        <div class="text-gray-400 text-[10px] truncate">${tool.preview || ''}</div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        // Auto-scroll if enabled
+        if (ag.autoScroll) {
+            scroller.scrollTop = scroller.scrollHeight;
+        }
+    }
+
+    // Initial Trigger & Polling Timer
+    if (window.telemetryInterval) {
+        clearInterval(window.telemetryInterval);
+    }
+    pollTelemetry();
+    window.telemetryInterval = setInterval(pollTelemetry, 1000);
+
+    // Clean up timer when partial is destroyed by HTMX
+    if (!window._telemetryCleanupBound) {
+        window._telemetryCleanupBound = true;
+        document.body.addEventListener('htmx:beforeCleanupElement', (evt) => {
+            if (evt.detail.target && evt.detail.target.id === 'telemetry-dashboard') {
+                if (window.telemetryInterval) {
+                    clearInterval(window.telemetryInterval);
+                    window.telemetryInterval = null;
+                }
+            }
+        });
+    }
+
+})();
 </script>

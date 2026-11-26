@@ -1,0 +1,235 @@
+{# templates/partials/sidebar_conversations.html #}
+{% set pinned_list = grouped_instances.get('pinned', []) %}
+{% set active_list = grouped_instances.get('active', []) %}
+{% set archived_list = grouped_instances.get('archived', []) %}
+
+<div id="sidebar-conversations-inner" class="space-y-4 text-xs">
+
+    {# --- 1. PINNED CONVERSATIONS --- #}
+    {% if pinned_list %}
+    <section aria-label="Pinned Conversations">
+        <div class="flex items-center justify-between px-2 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+            <span class="flex items-center gap-1">📌 Pinned</span>
+            <span class="px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-mono text-[10px]">{{ pinned_list|length }}</span>
+        </div>
+        <ul class="space-y-1">
+            {% for inst in pinned_list %}
+            {% set is_current = (active_instance_id == inst.instance_id) %}
+            <li class="tab-button-container group relative rounded-lg border transition-all
+                       {% if is_current %}
+                       bg-blue-50/90 dark:bg-blue-950/50 border-blue-400 dark:border-blue-600 shadow-sm
+                       {% else %}
+                       bg-white/70 dark:bg-gray-800/60 border-gray-200/80 dark:border-gray-700/60 hover:border-blue-300 dark:hover:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800
+                       {% endif %}"
+                data-instance-id="{{ inst.instance_id }}">
+                <div class="flex items-start justify-between p-2 gap-1.5">
+                    <button type="button"
+                            id="tab-button-{{ inst.instance_id }}"
+                            class="tab-button flex-1 min-w-0 text-left focus:outline-none {% if is_current %}active font-bold text-blue-600 dark:text-blue-400{% else %}text-gray-800 dark:text-gray-200{% endif %}"
+                            hx-get="{{ url_for('get_chat_instance', instance_id=inst.instance_id) }}"
+                            hx-target="#chat-content-area"
+                            hx-swap="innerHTML"
+                            hx-indicator="#loading-indicator">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            {% if inst.is_generating %}
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping flex-shrink-0" title="Generating..."></span>
+                            {% else %}
+                            <span class="w-2 h-2 rounded-full {% if is_current %}bg-blue-500{% else %}bg-amber-400{% endif %} flex-shrink-0"></span>
+                            {% endif %}
+                            <span class="tab-name truncate block text-xs font-semibold" title="Double-click to rename">{{ inst.name }}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1 mt-1 pl-3.5 text-[10px] text-gray-500 dark:text-gray-400">
+                            <span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-gray-100 dark:bg-gray-700/70 text-gray-700 dark:text-gray-300 font-mono truncate max-w-[110px]" title="Project: {{ inst.project_root }}">
+                                📁 {{ inst.project_basename }}
+                            </span>
+                            {% if inst.persona_name %}
+                            <span class="inline-flex items-center px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 truncate max-w-[95px]">
+                                🎭 {{ inst.persona_name }}
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-1 py-0.2 rounded bg-gray-100 dark:bg-gray-700/50 text-gray-600 dark:text-gray-400 font-mono">
+                                {{ inst.provider_short_name }}
+                            </span>
+                            {% endif %}
+                            <span class="ml-auto font-mono text-[9px] opacity-75">{{ inst.chat_history|length }}m</span>
+                        </div>
+                    </button>
+
+                    {# Quick Actions #}
+                    <div class="flex items-center gap-0.5 opacity-80 group-hover:opacity-100 flex-shrink-0">
+                        <button type="button"
+                                title="Unpin Conversation"
+                                class="p-1 rounded hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-500 transition-colors"
+                                hx-post="{{ url_for('toggle_pin_chat_instance', instance_id=inst.instance_id) }}"
+                                hx-swap="none">
+                            📌
+                        </button>
+                        <button type="button"
+                                title="Rename Conversation"
+                                onclick="startInlineRename('{{ inst.instance_id }}', event)"
+                                class="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 transition-colors">
+                            ✏️
+                        </button>
+                        <button type="button"
+                                title="Close Conversation (Move to Archived History)"
+                                class="p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/40 text-gray-400 hover:text-red-600 dark:hover:text-red-400 font-bold transition-colors"
+                                hx-post="{{ url_for('close_chat_instance', instance_id=inst.instance_id) }}"
+                                hx-swap="none">
+                            ×
+                        </button>
+                    </div>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+
+    {# --- 2. ACTIVE / OPEN CONVERSATIONS --- #}
+    <section aria-label="Open Conversations">
+        <div class="flex items-center justify-between px-2 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            <span class="flex items-center gap-1">💬 Open Conversations</span>
+            <span class="px-1.5 py-0.2 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-mono text-[10px]">{{ active_list|length }}</span>
+        </div>
+
+        {% if active_list %}
+        <ul class="space-y-1">
+            {% for inst in active_list %}
+            {% set is_current = (active_instance_id == inst.instance_id) %}
+            <li class="tab-button-container group relative rounded-lg border transition-all
+                       {% if is_current %}
+                       bg-blue-50/90 dark:bg-blue-950/50 border-blue-400 dark:border-blue-600 shadow-sm
+                       {% else %}
+                       bg-white/70 dark:bg-gray-800/60 border-gray-200/80 dark:border-gray-700/60 hover:border-blue-300 dark:hover:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800
+                       {% endif %}"
+                data-instance-id="{{ inst.instance_id }}">
+                <div class="flex items-start justify-between p-2 gap-1.5">
+                    <button type="button"
+                            id="tab-button-{{ inst.instance_id }}"
+                            class="tab-button flex-1 min-w-0 text-left focus:outline-none {% if is_current %}active font-bold text-blue-600 dark:text-blue-400{% else %}text-gray-800 dark:text-gray-200{% endif %}"
+                            hx-get="{{ url_for('get_chat_instance', instance_id=inst.instance_id) }}"
+                            hx-target="#chat-content-area"
+                            hx-swap="innerHTML"
+                            hx-indicator="#loading-indicator">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            {% if inst.is_generating %}
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping flex-shrink-0" title="Generating..."></span>
+                            {% else %}
+                            <span class="w-2 h-2 rounded-full {% if is_current %}bg-blue-500{% else %}bg-gray-400 dark:bg-gray-600{% endif %} flex-shrink-0"></span>
+                            {% endif %}
+                            <span class="tab-name truncate block text-xs font-medium" title="Double-click to rename">{{ inst.name }}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1 mt-1 pl-3.5 text-[10px] text-gray-500 dark:text-gray-400">
+                            <span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-gray-100 dark:bg-gray-700/70 text-gray-700 dark:text-gray-300 font-mono truncate max-w-[110px]" title="Project: {{ inst.project_root }}">
+                                📁 {{ inst.project_basename }}
+                            </span>
+                            {% if inst.persona_name %}
+                            <span class="inline-flex items-center px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 truncate max-w-[95px]">
+                                🎭 {{ inst.persona_name }}
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-1 py-0.2 rounded bg-gray-100 dark:bg-gray-700/50 text-gray-600 dark:text-gray-400 font-mono">
+                                {{ inst.provider_short_name }}
+                            </span>
+                            {% endif %}
+                            <span class="ml-auto font-mono text-[9px] opacity-75">{{ inst.chat_history|length }}m</span>
+                        </div>
+                    </button>
+
+                    {# Quick Actions #}
+                    <div class="flex items-center gap-0.5 opacity-60 group-hover:opacity-100 flex-shrink-0">
+                        <button type="button"
+                                title="Pin Conversation"
+                                class="p-1 rounded hover:bg-amber-100 dark:hover:bg-amber-900/40 text-gray-400 hover:text-amber-500 transition-colors"
+                                hx-post="{{ url_for('toggle_pin_chat_instance', instance_id=inst.instance_id) }}"
+                                hx-swap="none">
+                            📌
+                        </button>
+                        <button type="button"
+                                title="Rename Conversation"
+                                onclick="startInlineRename('{{ inst.instance_id }}', event)"
+                                class="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors">
+                            ✏️
+                        </button>
+                        <button type="button"
+                                title="Close Conversation (Move to Archived History)"
+                                class="p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/40 text-gray-400 hover:text-red-600 dark:hover:text-red-400 font-bold transition-colors"
+                                hx-post="{{ url_for('close_chat_instance', instance_id=inst.instance_id) }}"
+                                hx-swap="none">
+                            ×
+                        </button>
+                    </div>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% elif not pinned_list %}
+        <div class="p-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-700 text-center text-gray-500 dark:text-gray-400">
+            {% if search_query %}
+                No open conversations matching "{{ search_query }}".
+            {% elif filter_scope == 'project' %}
+                No open conversations in this project yet. Click <strong>+ New Chat</strong> above to start one.
+            {% else %}
+                No open conversations. Create a new chat or reopen one from Closed History below.
+            {% endif %}
+        </div>
+        {% endif %}
+    </section>
+
+    {# --- 3. CLOSED / ARCHIVED HISTORY (RE-OPENABLE!) --- #}
+    <section aria-label="Closed and Archived Conversations" class="pt-2 border-t border-gray-200 dark:border-gray-700/80">
+        <details id="archived-conversations-details" class="group/arch" {% if search_query and archived_list %}open{% endif %}>
+            <summary class="flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-800 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 list-none">
+                <span class="flex items-center gap-1.5">
+                    <span class="transition-transform group-open/arch:rotate-90 text-[10px]">▶</span>
+                    <span>🗄️ Closed / History</span>
+                </span>
+                <span class="px-1.5 py-0.2 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-400 font-mono text-[10px]">{{ archived_list|length }}</span>
+            </summary>
+
+            <div class="mt-1.5 space-y-1">
+                {% if archived_list %}
+                    {% for inst in archived_list %}
+                    <div class="rounded-lg border border-gray-200/70 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/50 p-2 flex items-center justify-between gap-2 hover:border-gray-300 dark:hover:border-gray-700 transition-colors"
+                         data-archived-id="{{ inst.instance_id }}">
+                        <div class="min-w-0 flex-1">
+                            <div class="truncate font-medium text-gray-700 dark:text-gray-300 text-xs" title="{{ inst.name }}">
+                                {{ inst.name }}
+                            </div>
+                            <div class="flex items-center gap-1.5 text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
+                                <span class="font-mono truncate max-w-[100px]">📁 {{ inst.project_basename }}</span>
+                                <span>·</span>
+                                <span class="font-mono">{{ inst.chat_history|length }} msgs</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 flex-shrink-0">
+                            <button type="button"
+                                    title="Re-open this closed conversation"
+                                    class="px-2 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[10px] transition-colors flex items-center gap-0.5 shadow-sm"
+                                    hx-post="{{ url_for('restore_chat_instance', instance_id=inst.instance_id) }}"
+                                    hx-target="#chat-content-area"
+                                    hx-swap="innerHTML"
+                                    hx-indicator="#loading-indicator">
+                                <span>↩</span> <span>Reopen</span>
+                            </button>
+                            <button type="button"
+                                    title="Permanently delete from database"
+                                    class="p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/50 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                                    hx-delete="{{ url_for('delete_chat_permanently', instance_id=inst.instance_id) }}"
+                                    hx-swap="none"
+                                    hx-confirm="Permanently delete '{{ inst.name }}' and all its messages? This cannot be undone.">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-[11px] text-gray-400 dark:text-gray-500 italic px-2 py-1">
+                        Closed conversations appear here so you can reopen them anytime.
+                    </p>
+                {% endif %}
+            </div>
+        </details>
+    </section>
+
+</div>

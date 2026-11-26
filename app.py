@@ -4,6 +4,8 @@ import queue
 import time
 import os
 import sys
+import re
+import threading
 import subprocess
 import datetime
 from chat_manager import chat_manager, API_CLIENT_CLASSES, DEFAULT_PROVIDER
@@ -27,8 +29,51 @@ app.secret_key = os.getenv("FLASK_SECRET_KEY", os.urandom(24))
 # --- Project Root Configuration ---
 CONFIG_FILE = "project_config.json"
 # Default workspace for project navigation
-WORKSPACE_DIR = os.environ.get("WORKSPACE_ROOT", r"C:\sandboxedWorkSpaces")
+_default_ws = r"C:\sandboxedWorkSpaces"
+if not os.path.exists(_default_ws):
+    _default_ws = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORKSPACE_DIR = os.environ.get("WORKSPACE_ROOT", _default_ws)
 monitor_process = None
+
+
+def _activate_project_root(new_root: str) -> tuple[bool, str]:
+    """
+    Activates a target project directory as CODEBASE_DB_PATH, resets DB connections,
+    and persists project_config.json. Returns (changed_or_ok, status_message).
+    """
+    global monitor_process
+    if not new_root:
+        return False, "No path provided."
+
+    resolved_root = os.path.abspath(new_root)
+    if not os.path.isdir(resolved_root):
+        return False, f"Directory '{resolved_root}' does not exist."
+
+    current_root = os.path.abspath(os.environ.get("CODEBASE_DB_PATH", "")) if os.environ.get("CODEBASE_DB_PATH") else ""
+    os.environ["CODEBASE_DB_PATH"] = resolved_root
+
+    try:
+        _CodebaseManager.reset_connections()
+    except Exception as e:
+        print(f"Warning: Failed to reset codebase manager connections: {e}")
+
+    try:
+        app_dir = os.path.dirname(os.path.abspath(__file__))
+        config_path = os.path.join(app_dir, CONFIG_FILE)
+        with open(config_path, 'w', encoding='utf-8') as f:
+            json.dump({'project_root': resolved_root}, f)
+    except Exception as e:
+        print(f"Warning: Could not persist project_config.json: {e}")
+
+    monitor_msg = ""
+    if current_root.lower() != resolved_root.lower():
+        if monitor_process is not None and monitor_process.poll() is None:
+            monitor_process.terminate()
+            monitor_process = None
+            monitor_msg = " (Monitor stopped for previous workspace)"
+
+    return True, f"Active workspace: {os.path.basename(resolved_root)}{monitor_msg}"
+
 
 @app.route('/api/workspace/list', methods=['GET'])
 def list_workspace_projects():
@@ -41,21 +86,21 @@ def list_workspace_projects():
         projects.sort()
         
         # Get the current root to mark as selected
-        current_root = os.environ.get("CODEBASE_DB_PATH", "").replace("\\", "/")
+        current_root = os.environ.get("CODEBASE_DB_PATH", "").replace("\\", "/").rstrip("/")
         
         html = '<option value="">-- Select Project --</option>'
         for p in projects:
-            full_path = os.path.join(WORKSPACE_DIR, p).replace("\\", "/")
+            full_path = os.path.join(WORKSPACE_DIR, p).replace("\\", "/").rstrip("/")
             # Compare normalized paths
             is_selected = "selected" if full_path.lower() == current_root.lower() else ""
-            html += f'<option value="{full_path}" {is_selected}>{p}</option>'
+            html += f'<option value="{full_path}" {is_selected}>📁 {p}</option>'
         return html
     except Exception as e:
         return f'<option value="">Error: {str(e)}</option>'
 
 @app.route('/api/workspace/create', methods=['POST'])
 def create_workspace_project():
-    """Creates a new folder in the workspace and refreshes the list."""
+    """Creates a new folder in the workspace, activates it, and refreshes the list."""
     new_name = request.form.get('new_project_name', '').strip()
     if not new_name:
         return "<span class='text-red-500'>Name required.</span>", 400
@@ -71,31 +116,38 @@ def create_workspace_project():
             return f"<span class='text-red-500'>'{new_name}' already exists.</span>", 409
             
         os.makedirs(target_path)
+        _activate_project_root(target_path)
         
         # Trigger refresh of the select dropdown via HX-Trigger header
-        resp = Response(f"<span class='text-green-500'>Created {new_name}</span>")
-        resp.headers['HX-Trigger'] = 'refreshProjectList'
+        resp = Response(f"<span class='text-emerald-500 font-medium'>Created & activated {new_name}</span>")
+        resp.headers['HX-Trigger'] = json.dumps({
+            "refreshProjectList": {},
+            "refreshSidebar": {},
+            "projectChanged": {"project_root": target_path.replace("\\", "/"), "project_name": new_name}
+        })
         return resp
     except Exception as e:
         return f"<span class='text-red-500'>Error: {str(e)}</span>", 500
 
 def load_project_root():
     """Loads the target project root from config file if available."""
-    # Resolve config file path relative to this script
     app_dir = os.path.dirname(os.path.abspath(__file__))
     config_path = os.path.join(app_dir, CONFIG_FILE)
 
     if os.path.exists(config_path):
         try:
-            with open(config_path, 'r') as f:
+            with open(config_path, 'r', encoding='utf-8') as f:
                 config = json.load(f)
                 root = config.get('project_root')
                 if root and os.path.isdir(root):
                     print(f"Setting target project root to: {root}")
-                    # Only set the environment variable for tools to use
-                    os.environ["CODEBASE_DB_PATH"] = root
+                    os.environ["CODEBASE_DB_PATH"] = os.path.abspath(root)
+                    return
         except Exception as e:
             print(f"Error loading project config: {e}")
+
+    if "CODEBASE_DB_PATH" not in os.environ:
+        os.environ["CODEBASE_DB_PATH"] = app_dir
 
 # Load project root before initializing chat_manager
 load_project_root()
@@ -112,14 +164,20 @@ def format_time_filter(s):
 @app.context_processor
 def inject_global_context():
     # Use the env var as the source of truth for the UI
-    current_root = os.environ.get("CODEBASE_DB_PATH", os.getcwd())
+    current_root = os.environ.get("CODEBASE_DB_PATH", os.getcwd()).replace("\\", "/")
+    current_project_name = os.path.basename(current_root.rstrip("/")) or current_root
+    has_project_db = os.path.exists(os.path.join(current_root, "project_context.db"))
+    has_project_journal = os.path.exists(os.path.join(current_root, "project_journal.json"))
     return dict(
         utils=utils,
         API_CLIENT_CLASSES=API_CLIENT_CLASSES,
         DEFAULT_PROVIDER=DEFAULT_PROVIDER,
         providers=list(API_CLIENT_CLASSES.keys()),
         available_personas=json.loads(persona_manager.list_personas()).get('personas', []),
-        current_project_root=current_root
+        current_project_root=current_root,
+        current_project_name=current_project_name,
+        has_project_db=has_project_db,
+        has_project_journal=has_project_journal
     )
 
 # === Main Routes ===
@@ -129,41 +187,20 @@ def set_project_root():
     new_root = request.form.get('project_root')
     if not new_root:
         return "<span class='text-red-500'>Error: No path provided.</span>", 400
-    
-    # Resolve to absolute path immediately
-    new_root = os.path.abspath(new_root)
 
-    if not os.path.isdir(new_root):
-        return f"<span class='text-red-500'>Error: Directory '{new_root}' does not exist.</span>", 400
-    
-    try:
-        # Update environment variable for tools
-        os.environ["CODEBASE_DB_PATH"] = new_root
-        
-        # Reset database connections to ensure new path is used
-        try:
-             _CodebaseManager.reset_connections()
-        except Exception as e:
-             print(f"Warning: Failed to reset codebase manager connections: {e}")
-        
-        # Persist to config
-        app_dir = os.path.dirname(os.path.abspath(__file__))
-        config_path = os.path.join(app_dir, CONFIG_FILE)
-        
-        with open(config_path, 'w') as f:
-            json.dump({'project_root': new_root}, f)
-            
-        # --- NEW: Monitor Safety ---
-        global monitor_process
-        monitor_msg = ""
-        if monitor_process is not None and monitor_process.poll() is None:
-            monitor_process.terminate()
-            monitor_process = None
-            monitor_msg = " (Monitor stopped - please restart it for the new workspace)"
-        
-        return f"<span class='text-green-500'>Success! Target set to {new_root}.{monitor_msg}</span>"
-    except Exception as e:
-        return f"<span class='text-red-500'>Error: {e}</span>", 500
+    ok, msg = _activate_project_root(new_root)
+    if not ok:
+        return f"<span class='text-red-500'>Error: {msg}</span>", 400
+
+    resolved_norm = os.environ.get("CODEBASE_DB_PATH", "").replace("\\", "/")
+    proj_name = os.path.basename(resolved_norm.rstrip("/")) or resolved_norm
+    resp = Response(f"<span class='text-emerald-500 font-medium'>✓ {msg}</span>")
+    resp.headers['HX-Trigger'] = json.dumps({
+        "refreshSidebar": {},
+        "refreshProjectList": {},
+        "projectChanged": {"project_root": resolved_norm, "project_name": proj_name}
+    })
+    return resp
 
 @app.route('/project/build-db', methods=['POST'])
 def build_project_db():
@@ -258,7 +295,7 @@ def build_project_db_stream():
     # 2. Run venv setup
     venv_script = os.path.join(app_dir, 'venv_setup.py')
     try:
-        subprocess.run([sys.executable, venv_script, target_root], cwd=app_dir, check=True)
+        subprocess.run([sys.executable, venv_script, target_root], cwd=app_dir, check=True, text=True, encoding='utf-8', errors='replace')
     except Exception as e:
         print(f"Venv setup failed: {e}")
 
@@ -274,6 +311,8 @@ def build_project_db_stream():
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                encoding='utf-8',
+                errors='replace',
                 bufsize=1
             )
             
@@ -306,16 +345,126 @@ def index():
     try:
         sorted_instances = chat_manager.get_all_instances_sorted()
         initial_instance_obj = sorted_instances[0] if sorted_instances else None
-        print(f"Rendering index. Sorted instance IDs: {[inst.instance_id for inst in sorted_instances]}")
+        # Auto-sync project workspace to the initial active conversation if it has a valid project_root
+        if initial_instance_obj and initial_instance_obj.project_root and os.path.isdir(initial_instance_obj.project_root):
+            _activate_project_root(initial_instance_obj.project_root)
+
+        grouped = chat_manager.get_grouped_instances()
+        print(f"Rendering index. Active instance IDs: {[inst.instance_id for inst in sorted_instances]}")
         return render_template(
             'index.html',
             active_instance_objects=sorted_instances,
-            initial_instance=initial_instance_obj
+            grouped_instances=grouped,
+            initial_instance=initial_instance_obj,
+            active_instance_id=initial_instance_obj.instance_id if initial_instance_obj else None,
+            filter_scope='all',
+            search_query=''
         )
     except Exception as e:
         import traceback
         print(f"ERROR in '/' route: {e}\n{traceback.format_exc()}")
         return "<h1>Server Error</h1><p>Could not load chat interface.</p>", 500
+
+
+@app.route('/sidebar/conversations', methods=['GET'])
+def get_sidebar_conversations():
+    """Renders the grouped conversation list (Pinned, Open, Closed/Archived) for the sidebar."""
+    scope = request.args.get('scope', 'all').strip().lower()
+    search_query = request.args.get('q', '').strip()
+    active_id = request.args.get('active_id', '').strip()
+
+    current_root = os.environ.get("CODEBASE_DB_PATH", os.getcwd()).replace("\\", "/")
+    project_filter = current_root if scope == 'project' else None
+    grouped = chat_manager.get_grouped_instances(project_root=project_filter, search_query=search_query)
+
+    return render_template(
+        'partials/sidebar_conversations.html',
+        grouped_instances=grouped,
+        active_instance_id=active_id,
+        filter_scope=scope,
+        search_query=search_query
+    )
+
+
+@app.route('/project/journal', methods=['GET'])
+def view_project_journal():
+    """Renders the shared Project Journal & Kanban Milestone viewer for the active workspace."""
+    current_root = os.environ.get("CODEBASE_DB_PATH", os.getcwd())
+    journal_path = os.path.join(current_root, "project_journal.json")
+    instance_id = request.args.get('instance_id', '')
+
+    journal_data = {}
+    if os.path.exists(journal_path):
+        try:
+            with open(journal_path, 'r', encoding='utf-8') as f:
+                journal_data = json.load(f)
+        except Exception as e:
+            print(f"Error reading project_journal.json: {e}")
+
+    # Group entries by base title (stripping _vX) and extract latest + versions
+    grouped_entries = {}
+    for title, item in journal_data.items():
+        base_title = re.sub(r'_v\d+$', '', title)
+        ver_match = re.search(r'_v(\d+)$', title)
+        ver_num = int(ver_match.group(1)) if ver_match else 0
+        if base_title not in grouped_entries:
+            grouped_entries[base_title] = []
+        grouped_entries[base_title].append({
+            "title": title,
+            "base_title": base_title,
+            "version": ver_num,
+            "timestamp": item.get("timestamp", ""),
+            "content": item.get("content", "")
+        })
+
+    latest_entries = []
+    master_plan = None
+    milestones = []
+
+    for base_title, versions in sorted(grouped_entries.items(), key=lambda x: x[0]):
+        versions.sort(key=lambda v: v["version"], reverse=True)
+        latest = versions[0]
+        latest["all_versions"] = versions
+        if base_title.lower() == "master_plan":
+            master_plan = latest
+            # Parse Kanban checklist items from Master_Plan content
+            for line in latest["content"].splitlines():
+                stripped = line.strip()
+                m = re.match(r'^-\s*\[([ xX])\]\s*(.+)$', stripped)
+                if m:
+                    is_done = m.group(1).lower() == 'x'
+                    text = m.group(2).strip()
+                    status_tag = "COMPLETED" if is_done else "PENDING"
+                    if "in_progress" in text.lower():
+                        status_tag = "IN_PROGRESS"
+                    elif "failed" in text.lower():
+                        status_tag = "FAILED"
+                    milestones.append({
+                        "done": is_done,
+                        "text": text,
+                        "status": status_tag
+                    })
+        else:
+            latest_entries.append(latest)
+
+    completed_count = sum(1 for ms in milestones if ms["done"])
+    total_milestones = len(milestones)
+    progress_pct = int((completed_count / total_milestones) * 100) if total_milestones > 0 else 0
+
+    return render_template(
+        'partials/project_journal.html',
+        project_name=os.path.basename(current_root.rstrip("/\\")) or current_root,
+        project_root=current_root.replace("\\", "/"),
+        master_plan=master_plan,
+        milestones=milestones,
+        completed_count=completed_count,
+        total_milestones=total_milestones,
+        progress_pct=progress_pct,
+        entries=latest_entries,
+        total_raw_entries=len(journal_data),
+        instance_id=instance_id
+    )
+
 
 @app.route('/personas/instantiate', methods=['POST'])
 def instantiate_persona_route():
@@ -324,18 +473,21 @@ def instantiate_persona_route():
     if not persona_name:
         return "<div class='text-red-500 p-4'>Error: Persona name not provided.</div>", 400
 
-    # The instantiate_persona function now lives in the module and needs the chat_manager passed to it
     instance, message = persona_manager.instantiate_persona(persona_name, chat_manager)
 
     if not instance:
         return f"<div class='text-red-500 p-4'>{message}</div>", 500
 
-    # This response is designed for HTMX. It renders the new chat instance view
-    # and sends an event to the frontend to add the new tab.
     response_html = render_template('chat_instance.html', instance=instance)
     response = Response(response_html)
     response.headers['HX-Trigger'] = json.dumps({
-        "addTab": {"id": instance.instance_id, "name": instance.name}
+        "addTab": {"id": instance.instance_id, "name": instance.name},
+        "refreshSidebar": {"active_id": instance.instance_id},
+        "setActiveInstance": {
+            "id": instance.instance_id,
+            "name": instance.name,
+            "project_name": instance.project_basename
+        }
     })
     return response, 200
 
@@ -344,9 +496,20 @@ def instantiate_persona_route():
 def new_chat():
     provider = request.form.get('provider', DEFAULT_PROVIDER)
     api_key = request.form.get('api_key')
+    persona_name = request.form.get('persona_name', '').strip()
 
-    print(f"Creating new chat with provider: {provider}")
-    instance = chat_manager.create_instance(provider_name=provider, api_key=api_key, caller="User")
+    print(f"Creating new chat with provider: {provider}, persona: {persona_name}")
+    if persona_name:
+        instance, msg = persona_manager.instantiate_persona(persona_name, chat_manager)
+        if not instance:
+            return f"<div class='text-red-500 p-4'>{msg}</div>", 400
+    else:
+        instance = chat_manager.create_instance(
+            provider_name=provider,
+            api_key=api_key,
+            caller="User",
+            project_root=os.environ.get("CODEBASE_DB_PATH", os.getcwd())
+        )
 
     if not instance:
         error_msg = "Failed to create instance. Check provider/key settings."
@@ -355,7 +518,13 @@ def new_chat():
     response_html = render_template('chat_instance.html', instance=instance)
     response = Response(response_html)
     response.headers['HX-Trigger'] = json.dumps({
-        "addTab": {"id": instance.instance_id, "name": f"{provider[:4]} {instance.instance_id[:4]}"}
+        "addTab": {"id": instance.instance_id, "name": instance.name},
+        "refreshSidebar": {"active_id": instance.instance_id},
+        "setActiveInstance": {
+            "id": instance.instance_id,
+            "name": instance.name,
+            "project_name": instance.project_basename
+        }
     })
     return response, 200
 
@@ -365,27 +534,162 @@ def get_chat_instance(instance_id):
     instance = chat_manager.get_instance(instance_id)
     if not instance:
         return "<div class='text-red-500 p-4'>Chat instance not found.</div>", 404
-    
+
+    # If the user clicks on an archived conversation, automatically re-open it!
+    was_archived = getattr(instance, 'status', 'active') == 'archived'
+    if was_archived:
+        instance.status = 'active'
+
+    # Auto-switch project workspace to match the conversation's bound project_root
+    project_switched = False
+    if instance.project_root and os.path.isdir(instance.project_root):
+        current_root = os.environ.get("CODEBASE_DB_PATH", "").replace("\\", "/").rstrip("/")
+        target_root = instance.project_root.replace("\\", "/").rstrip("/")
+        if current_root.lower() != target_root.lower():
+            project_switched, _ = _activate_project_root(instance.project_root)
+
     instance.update_last_used()
     chat_manager.save_instance_state(instance_id)
-    
-    print(f"Rendering chat instance {instance_id}. Model: '{instance.selected_model}'")
-    return render_template('chat_instance.html', instance=instance)
 
-# ... (rest of the file remains the same)
-# Omitting the rest of the file for brevity as no further changes are needed there.
-# All other routes from the original app.py would follow here.
-# ...
-@app.route('/chat/<instance_id>/close', methods=['DELETE'])
+    print(f"Rendering chat instance {instance_id}. Model: '{instance.selected_model}'")
+    response_html = render_template('chat_instance.html', instance=instance)
+    response = Response(response_html)
+
+    triggers = {
+        "setActiveInstance": {
+            "id": instance.instance_id,
+            "name": instance.name,
+            "project_name": instance.project_basename,
+            "project_switched": project_switched
+        }
+    }
+    if was_archived or project_switched:
+        triggers["refreshSidebar"] = {"active_id": instance.instance_id}
+    if project_switched:
+        triggers["refreshProjectList"] = {}
+        triggers["projectChanged"] = {
+            "project_root": instance.project_root.replace("\\", "/"),
+            "project_name": instance.project_basename
+        }
+
+    response.headers['HX-Trigger'] = json.dumps(triggers)
+    return response
+
+
+@app.route('/chat/<instance_id>/close', methods=['DELETE', 'POST'])
+@app.route('/chat/<instance_id>/archive', methods=['POST', 'DELETE'])
 def close_chat_instance(instance_id):
+    """
+    Non-destructively closes (archives) a conversation so it moves to 'Closed / Archived History'
+    and can be re-opened at any time.
+    """
+    archived = chat_manager.archive_instance(instance_id)
+    if not archived:
+        return "Instance not found", 404
+
+    remaining_active = chat_manager.get_all_instances_sorted(include_archived=False)
+    next_id = remaining_active[0].instance_id if remaining_active else None
+
+    resp = Response("", status=200)
+    resp.headers['HX-Trigger'] = json.dumps({
+        "refreshSidebar": {"active_id": next_id},
+        "conversationArchived": {
+            "archived_id": instance_id,
+            "next_id": next_id
+        }
+    })
+    return resp
+
+
+@app.route('/chat/<instance_id>/restore', methods=['POST'])
+def restore_chat_instance(instance_id):
+    """Re-opens a closed/archived conversation and loads it into the main viewport."""
+    instance = chat_manager.restore_instance(instance_id)
+    if not instance:
+        return "<div class='text-red-500 p-4'>Archived conversation not found.</div>", 404
+
+    project_switched = False
+    if instance.project_root and os.path.isdir(instance.project_root):
+        current_root = os.environ.get("CODEBASE_DB_PATH", "").replace("\\", "/").rstrip("/")
+        target_root = instance.project_root.replace("\\", "/").rstrip("/")
+        if current_root.lower() != target_root.lower():
+            project_switched, _ = _activate_project_root(instance.project_root)
+
+    response_html = render_template('chat_instance.html', instance=instance)
+    resp = Response(response_html, status=200)
+    triggers = {
+        "refreshSidebar": {"active_id": instance.instance_id},
+        "setActiveInstance": {
+            "id": instance.instance_id,
+            "name": instance.name,
+            "project_name": instance.project_basename,
+            "project_switched": project_switched
+        }
+    }
+    if project_switched:
+        triggers["refreshProjectList"] = {}
+        triggers["projectChanged"] = {
+            "project_root": instance.project_root.replace("\\", "/"),
+            "project_name": instance.project_basename
+        }
+    resp.headers['HX-Trigger'] = json.dumps(triggers)
+    return resp
+
+
+@app.route('/chat/<instance_id>/pin', methods=['POST'])
+def toggle_pin_chat_instance(instance_id):
+    """Toggles a conversation between pinned and active."""
+    new_status = chat_manager.toggle_pin_instance(instance_id)
+    if not new_status:
+        return "Instance not found", 404
+    resp = Response("", status=200)
+    resp.headers['HX-Trigger'] = json.dumps({
+        "refreshSidebar": {"active_id": instance_id}
+    })
+    return resp
+
+
+@app.route('/chat/<instance_id>/assign-project', methods=['POST'])
+def assign_chat_to_current_project(instance_id):
+    """Binds the conversation to the currently selected project root."""
+    instance = chat_manager.get_instance(instance_id)
+    if not instance:
+        return "Instance not found", 404
+    current_root = os.environ.get("CODEBASE_DB_PATH", os.getcwd()).replace("\\", "/")
+    instance.project_root = current_root
+    chat_manager.save_instance_state(instance_id)
+    resp = Response(render_template('partials/status_update.html', instance_id=instance_id, message=f"Linked to project '{instance.project_basename}'."))
+    resp.headers['HX-Trigger'] = json.dumps({
+        "refreshSidebar": {"active_id": instance_id}
+    })
+    return resp
+
+
+@app.route('/chat/<instance_id>/delete', methods=['DELETE', 'POST'])
+def delete_chat_permanently(instance_id):
+    """Permanently deletes a conversation from memory and SQLite."""
     removed = chat_manager.remove_instance(instance_id, delete_file=True)
-    if removed: return "", 200
-    else: return "Instance not found", 404
+    if not removed:
+        return "Instance not found", 404
+
+    remaining_active = chat_manager.get_all_instances_sorted(include_archived=False)
+    next_id = remaining_active[0].instance_id if remaining_active else None
+
+    resp = Response("", status=200)
+    resp.headers['HX-Trigger'] = json.dumps({
+        "refreshSidebar": {"active_id": next_id},
+        "conversationArchived": {
+            "archived_id": instance_id,
+            "next_id": next_id
+        }
+    })
+    return resp
+
 
 @app.route('/chat/<instance_id>/rename', methods=['POST'])
 def rename_chat(instance_id):
-    data = request.json
-    new_name = data.get('new_name')
+    data = request.get_json(silent=True) or request.form
+    new_name = (data.get('new_name') or '').strip()
     if not new_name:
         return jsonify({"status": "error", "message": "New name not provided."}), 400
     instance = chat_manager.get_instance(instance_id)
@@ -393,7 +697,7 @@ def rename_chat(instance_id):
         return jsonify({"status": "error", "message": "Chat instance not found."}), 404
     instance.name = new_name
     chat_manager.save_instance_state(instance_id)
-    return jsonify({"status": "success", "new_name": new_name})
+    return jsonify({"status": "success", "new_name": new_name, "instance_id": instance_id})
 
 @app.route('/chat/<instance_id>/config', methods=['POST'])
 def update_config(instance_id):
@@ -409,10 +713,14 @@ def update_config(instance_id):
             temp=data.get('temperature'),
             top_p=data.get('top_p'),
             max_turns=data.get('max_turns'),
-            thinking=data.get('thinking') == 'on' # Checkbox value is 'on' if checked
+            thinking=data.get('thinking') == 'on', # Checkbox value is 'on' if checked
+            thinking_level=data.get('thinking_level'),
+            thinking_budget=data.get('thinking_budget')
         )
         chat_manager.save_instance_state(instance_id)
-        return render_template('partials/status_update.html', instance_id=instance_id, message="Config updated.")
+        resp = Response(render_template('partials/status_update.html', instance_id=instance_id, message="Config updated."))
+        resp.headers['HX-Trigger'] = json.dumps({"refreshSidebar": {"active_id": instance_id}})
+        return resp
     except Exception as e:
         return render_template('partials/status_update.html', instance_id=instance_id, message=f"Error: {e}", is_error=True)
 
@@ -456,11 +764,16 @@ def apply_persona(instance_id):
             if module_path:
                 instance.register_tool(name=tool_name, module_path=module_path, function_name=tool_name)
 
+        instance.persona_name = persona_name
         instance.name = f"{persona_name} Mode"
         chat_manager.save_instance_state(instance_id)
         
         # Return the whole instance block to refresh the UI with new prompt/tools
-        return render_template('chat_instance.html', instance=instance)
+        resp = Response(render_template('chat_instance.html', instance=instance))
+        resp.headers['HX-Trigger'] = json.dumps({
+            "refreshSidebar": {"active_id": instance_id}
+        })
+        return resp
         
     except Exception as e:
         import traceback
@@ -509,7 +822,10 @@ def send_user_message(instance_id):
 
     response_html = user_html + stream_placeholder_html
     response = Response(response_html)
-    response.headers['HX-Trigger'] = json.dumps({f"startSSE-{instance_id}": {"target_id": stream_id}})
+    response.headers['HX-Trigger'] = json.dumps({
+        f"startSSE-{instance_id}": {"target_id": stream_id},
+        "refreshSidebar": {"active_id": instance_id}
+    })
     return response
 
 @app.route('/chat/<instance_id>/stream')
@@ -594,34 +910,70 @@ def save_edited_context(instance_id):
         if role not in ['user', 'assistant', 'system', 'tool']:
             print(f"Warning: Unexpected role '{role}' found in edit context. Preserving as is.")
         if content.strip() == '' and idx_str.startswith('new_'): continue
+
+        orig_msg = None
+        if not idx_str.startswith('new_'):
+            try:
+                orig_idx = int(idx_str)
+                if 0 <= orig_idx < len(original_history):
+                    orig_msg = original_history[orig_idx]
+            except ValueError:
+                pass
+
         msg_data = {"role": role, "content": content, "timestamp": timestamp}
-        
+        if orig_msg:
+            if orig_msg.get("id"):
+                msg_data["id"] = orig_msg["id"]
+            if orig_msg.get("files"):
+                msg_data["files"] = orig_msg["files"]
+            if orig_msg.get("thought_signature"):
+                msg_data["thought_signature"] = orig_msg["thought_signature"]
+            if orig_msg.get("name"):
+                msg_data["name"] = orig_msg["name"]
+
         # --- Handle Thoughts ---
         thoughts = request.form.get(prefix + 'thoughts')
         if thoughts:
              msg_data["thoughts"] = thoughts
 
+        # --- Handle Tool Calls (full JSON array or single fallback) ---
+        tool_calls_json = request.form.get(prefix + 'tool_calls_json')
         tool_call_id = request.form.get(prefix + 'tool_call_id')
-        if tool_call_id:
+        if role == 'assistant' and tool_calls_json:
+            try:
+                parsed_calls = json.loads(tool_calls_json)
+                if isinstance(parsed_calls, list) and parsed_calls:
+                    msg_data["tool_calls"] = parsed_calls
+            except Exception:
+                if orig_msg and orig_msg.get("tool_calls"):
+                    msg_data["tool_calls"] = orig_msg["tool_calls"]
+        elif tool_call_id:
             if role == 'assistant':
                 tool_name = request.form.get(prefix + 'tool_name')
                 tool_arguments = request.form.get(prefix + 'tool_arguments')
-                
-                # Attempt to parse arguments as JSON
                 try:
                     tool_args_parsed = json.loads(tool_arguments)
                 except (json.JSONDecodeError, TypeError):
                     tool_args_parsed = tool_arguments
 
-                # Use flat structure: {id, name, arguments}
-                tool_calls = [{"id": tool_call_id, "name": tool_name, "arguments": tool_args_parsed, "type": "function"}]
-                msg_data["tool_calls"] = tool_calls
+                # Preserve additional tool calls if original message had multiple
+                extra_calls = []
+                if orig_msg and isinstance(orig_msg.get("tool_calls"), list) and len(orig_msg["tool_calls"]) > 1:
+                    extra_calls = orig_msg["tool_calls"][1:]
+
+                first_call = {"id": tool_call_id, "name": tool_name, "arguments": tool_args_parsed, "type": "function"}
+                if orig_msg and isinstance(orig_msg.get("tool_calls"), list) and orig_msg["tool_calls"]:
+                    if orig_msg["tool_calls"][0].get("thought_signature"):
+                        first_call["thought_signature"] = orig_msg["tool_calls"][0]["thought_signature"]
+
+                msg_data["tool_calls"] = [first_call] + extra_calls
             elif role == 'tool':
                 msg_data["tool_call_id"] = tool_call_id
         edited_history.append(msg_data)
+
     instance.chat_history = edited_history
-    chat_manager.save_instance_state(instance)
-    return render_template('partials/status_update.html', message="Context edited and saved.", instance_id=instance_id)
+    chat_manager.save_instance_state(instance_id)
+    return render_template('chat_instance.html', instance=instance)
 
 @app.route('/chat/<instance_id>/auto-rename', methods=['POST'])
 def auto_rename_chat(instance_id):
@@ -639,12 +991,9 @@ def auto_rename_chat(instance_id):
         first_msg = instance.chat_history[0].get('content', '')[:500]
         prompt = f"Summarize this chat topic in 2-3 words for a short tab title. Only return the title, no quotes or period.\n\nTopic: {first_msg}"
         
-        # We use the instance's own client if possible to keep it simple
         if not instance.api_client:
              return jsonify({"status": "error", "message": "No API client connected"})
              
-        # Non-streaming call for summary
-        # We create a dummy stop event
         stop_evt = threading.Event()
         gen = instance.api_client.send_message_stream_yield(
             messages=[{"role": "user", "content": prompt}],
@@ -661,9 +1010,9 @@ def auto_rename_chat(instance_id):
 
         new_name = summary.strip().strip('"').strip("'").strip('.')
         if new_name:
-            instance.name = new_name
+            instance.name = new_name[:48]
             chat_manager.save_instance_state(instance_id)
-            return jsonify({"status": "success", "new_name": new_name})
+            return jsonify({"status": "success", "new_name": instance.name, "instance_id": instance_id})
         
         return jsonify({"status": "error", "message": "Empty summary"})
     except Exception as e:
@@ -995,12 +1344,12 @@ def serve_uploaded_file(filename):
 
 @app.route('/telemetry/poll')
 def telemetry_poll():
-    """Returns the current telemetry buffer as JSON for polling."""
-    # Convert deque to list for JSON serialization
-    events = list(chat_manager.telemetry_buffer)
+    """Returns telemetry snapshot with monotonic since_id, live agent states, and active instances."""
+    since_id = request.args.get('since_id', default=0, type=int)
+    snapshot = chat_manager.get_telemetry_snapshot(since_id=since_id)
     return jsonify({
         "status": "success",
-        "events": events
+        **snapshot
     })
 
 @app.route('/telemetry/view')

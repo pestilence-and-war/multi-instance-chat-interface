@@ -25,11 +25,14 @@ class ChatInstance:
     sub-agent delegation (VRAM/KV-cache friendly for local LLMs).
     """
 
-    def __init__(self, instance_id=None, api_client_class=None, api_key=None, name=None, caller="User"):
+    def __init__(self, instance_id=None, api_client_class=None, api_key=None, name=None, caller="User", project_root=None, persona_name="", status="active"):
         self.instance_id = instance_id or f"{caller}_{str(uuid.uuid4()).split('-')[0]}"
         self.name = name or f"Chat-{self.instance_id.split('_')[-1][:4]}"
         self.created_at = time.time()
         self.caller = caller
+        self.status = status or "active" # 'active', 'pinned', 'archived'
+        self.project_root = (project_root if project_root is not None else os.environ.get("CODEBASE_DB_PATH", "")).replace("\\", "/")
+        self.persona_name = persona_name or ""
 
         # Core Components
         self.tool_manager = ToolManager()
@@ -55,7 +58,7 @@ class ChatInstance:
         self.current_generation_thread = None
         self.stop_event = threading.Event()
         self.sse_queue = None
-        self.is_generating = False
+        self._is_generating = False
         self._background_processes = {}
 
         # Tool discovery
@@ -65,6 +68,18 @@ class ChatInstance:
             self.connect(api_client_class, api_key)
         elif api_client_class:
             self.api_client_class_name = api_client_class.__name__
+
+    @property
+    def is_generating(self) -> bool:
+        if getattr(self, '_is_generating', False):
+            # Self-healing: If thread died or is no longer running, reset state
+            if self.current_generation_thread and not self.current_generation_thread.is_alive():
+                self._is_generating = False
+        return getattr(self, '_is_generating', False)
+
+    @is_generating.setter
+    def is_generating(self, value: bool):
+        self._is_generating = bool(value)
 
     # --- Tool Delegation & Sync ---
 
@@ -148,7 +163,7 @@ class ChatInstance:
             return self.api_client.get_available_models()
         return []
 
-    def set_config(self, model=None, system_prompt=None, temp=None, top_p=None, max_turns=None, thinking=None):
+    def set_config(self, model=None, system_prompt=None, temp=None, top_p=None, max_turns=None, thinking=None, thinking_level=None, thinking_budget=None):
         with self._lock:
             if model is not None: self.selected_model = model
             if system_prompt is not None: self.system_prompt = system_prompt
@@ -163,6 +178,15 @@ class ChatInstance:
                 except: pass
             if thinking is not None:
                 self.generation_params['thinking'] = bool(thinking)
+            if thinking_level is not None and str(thinking_level).strip() != "":
+                self.generation_params['thinking_level'] = str(thinking_level).strip().lower()
+            elif thinking_level == "":
+                self.generation_params.pop('thinking_level', None)
+            if thinking_budget is not None and str(thinking_budget).strip() != "":
+                try: self.generation_params['thinking_budget'] = int(thinking_budget)
+                except: pass
+            elif thinking_budget == "":
+                self.generation_params.pop('thinking_budget', None)
 
     def update_last_used(self):
         self.last_used = time.time()
@@ -186,13 +210,21 @@ class ChatInstance:
             details_json = persona_manager.get_persona_details(persona_name)
             details = json.loads(details_json)
 
+            inherited_provider = (
+                self.api_client_class_name.replace('Client', '')
+                if self.api_client_class_name
+                else ("Ollama" if is_local_llm else "Google")
+            )
+
             sub_inst = chat_manager.create_instance(
-                provider_name="Ollama" if is_local_llm else "Google",
-                caller=f"Sub_{self.instance_id[:6]}"
+                provider_name=inherited_provider,
+                caller=f"Sub_{self.instance_id[:6]}",
+                project_root=self.project_root,
+                persona_name=persona_name
             )
             sub_inst.name = f"{persona_name} SubAgent"
             sub_inst.system_prompt = details.get("system_prompt", f"You are a specialized sub-agent: {persona_name}")
-            sub_inst.selected_model = self.selected_model or details.get("model_name", "gemini-3.6-flash")
+            sub_inst.selected_model = self.selected_model or details.get("model_name", "gemini-3.7-flash")
 
             # Register persona tools
             for tool_name in details.get("tools", []):
@@ -276,6 +308,14 @@ class ChatInstance:
                          print(content, end="", flush=True)
                      elif msg_type == 'thinking':
                          print(f"[THINKING: {content}]", end="", flush=True)
+                     elif msg_type == 'status':
+                         print(f"\n[STATUS: {content}]", flush=True)
+                     elif msg_type == 'tool_start':
+                         tool_name = content.get('name') if isinstance(content, dict) else str(content)
+                         print(f"\n[TOOL: {tool_name}]", flush=True)
+                     elif msg_type == 'tool_result':
+                         tool_name = content.get('name') if isinstance(content, dict) else 'tool'
+                         print(f" -> [DONE: {tool_name}]", flush=True)
                      elif msg_type == 'finish':
                          status = "success"
                          final_content = content
@@ -300,11 +340,10 @@ class ChatInstance:
         self.is_generating = True
 
         config = {"model": self.selected_model, **self.generation_params}
-        messages = self._prepare_messages()
 
         self.current_generation_thread = threading.Thread(
             target=self._run_generation_in_thread,
-            args=(messages, config),
+            args=(config,),
             daemon=True
         )
         self.current_generation_thread.start()
@@ -324,7 +363,7 @@ class ChatInstance:
         except Exception:
             pass
 
-    def _run_generation_in_thread(self, current_messages, config):
+    def _run_generation_in_thread(self, config):
         max_cycles = config.get("max_turns", 30)
         cycles = 0
         final_type = "finish"
@@ -333,6 +372,8 @@ class ChatInstance:
         from chat_manager import chat_manager, local_gpu_lock
 
         is_local_llm = self.api_client_class_name == "OllamaClient"
+
+        self._broadcast("turn_start", "Starting generation")
 
         try:
             while True:
@@ -344,17 +385,22 @@ class ChatInstance:
                     final_type = "stopped"
                     break
 
+                # Prepare sliding-window context specifically for the LLM API call
+                # without mutating or truncating self.chat_history
+                api_messages = self._prepare_messages()
+
                 # -- API Stream Loop --
                 text_buffer = ""
                 thought_buffer = ""
                 tool_calls = []
+                thought_sig = None
                 cycle_finished = False
 
                 # Resource scheduling: if local LLM, acquire lock during stream generation
                 def _stream_call():
-                    nonlocal text_buffer, thought_buffer, tool_calls, cycle_finished
+                    nonlocal text_buffer, thought_buffer, tool_calls, thought_sig, cycle_finished
                     for chunk_type, data in self.api_client.send_message_stream_yield(
-                        current_messages, config, self.stop_event, instance=self
+                        api_messages, config, self.stop_event, instance=self
                     ):
                         if self.stop_event.is_set(): break
                         if chunk_type == "chunk":
@@ -366,6 +412,7 @@ class ChatInstance:
                         elif chunk_type == "tool_calls":
                             tool_calls = data.get("calls", [])
                             text_buffer = data.get("text", text_buffer)
+                            thought_sig = data.get("thought_signature")
                             cycle_finished = True
                         elif chunk_type == "finish":
                             text_buffer = data
@@ -385,10 +432,11 @@ class ChatInstance:
                     msg = {"role": "assistant", "content": final_content, "timestamp": datetime.datetime.now().isoformat()}
                     if thought_buffer:
                         msg["thoughts"] = thought_buffer
+                    if thought_sig:
+                        msg["thought_signature"] = thought_sig
 
                     with self._lock:
-                        current_messages.append(msg)
-                        self.chat_history = list(current_messages)
+                        self.chat_history.append(msg)
                     
                     chat_manager.save_instance_state(self.instance_id)
                     break # Conversation Turn Complete
@@ -403,14 +451,17 @@ class ChatInstance:
                 }
                 if thought_buffer:
                     msg["thoughts"] = thought_buffer
+                if thought_sig:
+                    msg["thought_signature"] = thought_sig
 
                 with self._lock:
-                    current_messages.append(msg)
+                    self.chat_history.append(msg)
 
                 self._broadcast("status", f"Executing {len(tool_calls)} tools...")
 
                 # Execute tools (Async/Parallel execution via ThreadPoolExecutor)
                 def _exec_single_tool(call):
+                    self._broadcast("tool_start", {"name": call["name"], "arguments": call.get("arguments", {})})
                     res = self._execute_tool_safe(call["name"], call["arguments"])
                     return call, res
 
@@ -425,11 +476,12 @@ class ChatInstance:
 
                 for call, result in tool_results:
                     with self._lock:
-                        current_messages.append({
+                        self.chat_history.append({
                             "role": "tool",
                             "tool_call_id": call["id"],
                             "name": call["name"],
-                            "content": result
+                            "content": result,
+                            "timestamp": datetime.datetime.now().isoformat()
                         })
                     self._broadcast("tool_result", {
                         "name": call["name"],
@@ -437,8 +489,6 @@ class ChatInstance:
                     })
 
                 # Incremental Save to SQLite
-                with self._lock:
-                    self.chat_history = list(current_messages)
                 chat_manager.save_instance_state(self.instance_id)
 
         except Exception as e:
@@ -448,15 +498,18 @@ class ChatInstance:
 
         finally:
             self.is_generating = False
-            self._broadcast(final_type, final_content)
-            self._broadcast(None, None)
+            if not self.stop_event.is_set():
+                self._broadcast(final_type, final_content)
+                self._broadcast(None, None)
             chat_manager.save_instance_state(self.instance_id)
 
     def _execute_tool_safe(self, name, args):
         """Executes a tool via ToolManager safely."""
         try:
             if name == "search_for_tool":
-                return "Tool discovery is handled by the UI. Please check the 'Tools' tab."
+                # Protect local Ollama instances from VRAM contention / OOM
+                if self.api_client_class_name == "OllamaClient":
+                    return "Tool search via vector DB is disabled for local Ollama instances to prevent GPU VRAM contention and OOM. Please manage tools via the 'Tools' tab in the UI or use a cloud model."
 
             func = self.tool_manager.get_tool(name)
             if not func:
@@ -466,9 +519,13 @@ class ChatInstance:
             sig = inspect.signature(func)
             if 'instance' in sig.parameters:
                 args.pop('instance', None)
-                return str(func(instance=self, **args))
+                res = func(instance=self, **args)
+            else:
+                res = func(**args)
 
-            return str(func(**args))
+            if isinstance(res, (dict, list)):
+                return json.dumps(res, indent=2)
+            return str(res)
         except Exception as e:
             return f"Tool Execution Error: {e}"
 
@@ -478,12 +535,28 @@ class ChatInstance:
     def tools_definitions(self):
         return self.tool_manager.get_definitions()
 
+    @property
+    def project_basename(self) -> str:
+        if not self.project_root:
+            return "Unassigned"
+        norm = self.project_root.replace("\\", "/").rstrip("/")
+        return norm.split("/")[-1] if "/" in norm else norm
+
+    @property
+    def provider_short_name(self) -> str:
+        if not self.api_client_class_name:
+            return "Unconnected"
+        return self.api_client_class_name.replace("Client", "")
+
     def get_state(self):
         with self._lock:
             return {
                 "instance_id": self.instance_id,
                 "name": self.name,
                 "caller": self.caller,
+                "status": self.status,
+                "project_root": self.project_root,
+                "persona_name": self.persona_name,
                 "created_at": self.created_at,
                 "last_used": self.last_used,
                 "api_client_class_name": self.api_client_class_name,
@@ -500,7 +573,10 @@ class ChatInstance:
         inst = cls(
             instance_id=state.get("instance_id"),
             name=state.get("name"),
-            caller=state.get("caller", "User")
+            caller=state.get("caller", "User"),
+            project_root=state.get("project_root", ""),
+            persona_name=state.get("persona_name", ""),
+            status=state.get("status", "active")
         )
 
         inst.selected_model = state.get("selected_model", "")
@@ -517,8 +593,29 @@ class ChatInstance:
         return inst
 
     def stop_generation(self):
-        if self.is_generating:
-            self.stop_event.set()
+        """
+        Instantly stops generation, pushes a stopped event to unblock any active SSE stream,
+        and clears is_generating so the UI and server unlock immediately without restarting.
+        """
+        was_generating = self.is_generating
+        self.stop_event.set()
+        self.is_generating = False
+
+        if self.sse_queue:
+            try:
+                self.sse_queue.put(json.dumps({"type": "stopped", "content": "Generation stopped by user."}))
+                self.sse_queue.put(None)
+            except Exception:
+                pass
+
+        if was_generating:
+            try:
+                from chat_manager import chat_manager
+                chat_manager.broadcast_telemetry(self.name, "stopped", "Stopped by user")
+                if self.instance_id in chat_manager.instances:
+                    chat_manager.save_instance_state(self.instance_id)
+            except Exception:
+                pass
 
     def clear_history(self):
         self.stop_generation()

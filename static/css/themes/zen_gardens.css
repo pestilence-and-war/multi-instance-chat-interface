@@ -1,57 +1,298 @@
 /* static/css/themes/zen_gardens.css */
 .theme-zen {
-    --zen-bg: #FDFDFD;
-    --zen-text: #4A4A4A;
-    --zen-primary: #6B8E23;
-    --zen-secondary: #A9A9A9;
-    --zen-accent: #8FBC8F;
+    --zen-bg: #FAFBF9;
+    --zen-text: #334030;
+    --zen-primary: #5A7C42;
+    --zen-secondary: #8C9985;
+    --zen-accent: #7D9F65;
+    --zen-card-bg: #FFFFFF;
+    --zen-card-border: #DDE5D8;
+    --zen-input-bg: #FFFFFF;
+    --zen-input-border: #CCD8C6;
 
     background-color: var(--zen-bg) !important;
     font-family: 'Georgia', 'Times New Roman', serif !important;
     color: var(--zen-text) !important;
-    transition: background-color 0.5s ease, color 0.5s ease;
+    transition: background-color 0.4s ease, color 0.4s ease;
 }
-.theme-zen .bg-gray-100, .theme-zen .bg-white, .theme-zen .bg-indigo-50, .theme-zen .bg-gray-50, .theme-zen .bg-gray-200 {
-    background-color: #F5F5F5 !important;
-    border: 1px solid #E0E0E0 !important;
+
+/* Base Containers */
+.theme-zen .bg-gray-100,
+.theme-zen .bg-white,
+.theme-zen .bg-indigo-50,
+.theme-zen .bg-gray-50,
+.theme-zen .bg-gray-200,
+.theme-zen .bg-gray-800,
+.theme-zen .bg-gray-900 {
+    background-color: var(--zen-card-bg) !important;
+    border: 1px solid var(--zen-card-border) !important;
+    border-radius: 10px;
 }
-.theme-zen h1, .theme-zen h2, .theme-zen h3, .theme-zen h4 {
+
+.theme-zen h1, .theme-zen h2, .theme-zen h3, .theme-zen h4, .theme-zen h5 {
     color: var(--zen-primary) !important;
     font-weight: normal !important;
+    letter-spacing: 0.02em;
 }
+
+/* App Top Bar */
+.theme-zen .app-top-bar {
+    background-color: var(--zen-card-bg) !important;
+    border: 1px solid var(--zen-card-border) !important;
+    box-shadow: 0 2px 10px rgba(90, 124, 66, 0.08) !important;
+}
+
+/* Tabs & Tab Buttons */
+.theme-zen #tab-bar {
+    border-bottom: 1px solid var(--zen-card-border) !important;
+}
+
+.theme-zen .tab-button {
+    color: var(--zen-secondary) !important;
+    border-bottom: 2px solid transparent !important;
+    font-family: 'Georgia', serif !important;
+}
+
+.theme-zen .tab-button:hover,
+.theme-zen .tab-button.active,
+.theme-zen .tab-button.border-blue-500 {
+    color: var(--zen-primary) !important;
+    border-bottom: 2px solid var(--zen-primary) !important;
+    font-weight: 600 !important;
+}
+
+/* Buttons */
 .theme-zen button, .theme-zen [role="button"] {
-    background-color: #FFFFFF !important;
+    background-color: var(--zen-card-bg) !important;
     color: var(--zen-primary) !important;
     border: 1px solid var(--zen-accent) !important;
     border-radius: 8px !important;
     font-weight: normal !important;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
-    transition: all 0.3s ease;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    transition: all 0.25s ease;
 }
+
 .theme-zen button:hover, .theme-zen [role="button"]:hover {
     background-color: var(--zen-accent) !important;
     color: #FFFFFF !important;
     border-color: var(--zen-primary) !important;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    box-shadow: 0 3px 8px rgba(90, 124, 66, 0.15);
 }
+
+.theme-zen .theme-toggle-btn.active-theme-btn {
+    background-color: var(--zen-primary) !important;
+    color: #FFFFFF !important;
+    border-color: var(--zen-primary) !important;
+}
+
+/* Form Inputs, Selects, Textareas */
 .theme-zen textarea, .theme-zen select, .theme-zen input {
-    background-color: #FFFFFF !important;
+    background-color: var(--zen-input-bg) !important;
     color: var(--zen-text) !important;
-    border: 1px solid var(--zen-secondary) !important;
+    border: 1px solid var(--zen-input-border) !important;
     border-radius: 8px !important;
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.04);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.03);
 }
-.theme-zen .border, .theme-zen .border-t, .theme-zen .border-b, .theme-zen .border-l, .theme-zen .border-r {
-    border-color: #E0E0E0 !important;
+
+.theme-zen select option {
+    background-color: var(--zen-card-bg) !important;
+    color: var(--zen-text) !important;
 }
-.theme-zen .codehilite { background: #F8F8F8; color: #586E75; border: 1px solid #EAEAEA; border-radius: 8px; }
-.theme-zen .codehilite .c { color: #93A1A1; font-style: italic; } /* Comment */
-.theme-zen .codehilite .k { color: #859900; } /* Keyword */
-.theme-zen .codehilite .o { color: #6C71C4; } /* Operator */
-.theme-zen .codehilite .s { color: #2AA198; } /* String */
-.theme-zen .codehilite .n { color: #586E75; } /* Name */
-.theme-zen .codehilite .na { color: #B58900; } /* Name.Attribute */
-.theme-zen .codehilite .nc { color: #268BD2; } /* Name.Class */
-.theme-zen .codehilite .nf { color: #268BD2; } /* Name.Function */
-.theme-zen .codehilite .m { color: #D33682; } /* Literal.Number */
-.theme-zen .codehilite .p { color: #586E75; } /* Punctuation */
+
+/* Sliders */
+.theme-zen input[type="range"] {
+    accent-color: var(--zen-primary) !important;
+}
+
+/* Context Editor */
+.theme-zen .context-editor-container {
+    background-color: var(--zen-card-bg) !important;
+    border: 1px solid var(--zen-card-border) !important;
+}
+
+.theme-zen .context-editor-turn {
+    background-color: #F6F9F4 !important;
+    border: 1px solid var(--zen-card-border) !important;
+}
+
+/* Tool Discovery */
+.theme-zen .tool-discovery-container {
+    background-color: #F4F8F1 !important;
+    border: 1px dashed var(--zen-accent) !important;
+}
+
+.theme-zen .tool-discovery-heading {
+    color: var(--zen-primary) !important;
+}
+
+.theme-zen .tool-discovery-module-btn {
+    background-color: var(--zen-card-bg) !important;
+    color: var(--zen-primary) !important;
+    border: 1px solid var(--zen-accent) !important;
+}
+
+.theme-zen .tool-discovery-item {
+    background-color: var(--zen-card-bg) !important;
+    border: 1px solid var(--zen-card-border) !important;
+}
+
+/* Messages */
+.theme-zen .bg-blue-100,
+.theme-zen .dark\:bg-blue-900 {
+    background-color: #EDF4EA !important;
+    border: 1px solid #C8DEC2 !important;
+    color: #273A21 !important;
+}
+
+.theme-zen .assistant-message {
+    background-color: #F7F9F5 !important;
+    border: 1px solid var(--zen-card-border) !important;
+    color: var(--zen-text) !important;
+}
+
+/* Thinking accordion */
+.theme-zen details.group\/think {
+    border-left: 3px solid var(--zen-primary) !important;
+}
+
+.theme-zen details.group\/think summary {
+    color: var(--zen-primary) !important;
+}
+
+.theme-zen details.group\/think div {
+    color: #485B3F !important;
+}
+
+/* Tool Calls & Results */
+.theme-zen .assistant-message .bg-purple-50,
+.theme-zen .assistant-message .dark\:bg-purple-900\/50 {
+    background-color: #F2F7EF !important;
+    border: 1px solid #C9DEBE !important;
+}
+
+.theme-zen .bg-yellow-50,
+.theme-zen .dark\:bg-yellow-900\/50 {
+    background-color: #FAF8EE !important;
+    border: 1px solid #DFD9B8 !important;
+    color: #4D4523 !important;
+}
+
+.theme-zen .codehilite { background: #F8FAF6; color: #4B5A46; border: 1px solid #E0E7DC; border-radius: 8px; }
+.theme-zen .codehilite .c { color: #8A9E84; font-style: italic; }
+.theme-zen .codehilite .k { color: #5A7C42; font-weight: bold; }
+.theme-zen .codehilite .o { color: #6F8E54; }
+.theme-zen .codehilite .s { color: #3F7559; }
+.theme-zen .codehilite .n { color: #4B5A46; }
+.theme-zen .codehilite .na { color: #8C7B38; }
+.theme-zen .codehilite .nc { color: #467468; }
+.theme-zen .codehilite .nf { color: #467468; }
+.theme-zen .codehilite .m { color: #9A5B64; }
+.theme-zen .codehilite .p { color: #4B5A46; }
+
+/* --- DARK ZEN MODE (When .dark is on html) --- */
+html.dark .theme-zen,
+html.dark.theme-zen body,
+html.dark body.theme-zen {
+    --zen-bg: #131711;
+    --zen-text: #CFDFCA;
+    --zen-primary: #86AF6C;
+    --zen-secondary: #7F9377;
+    --zen-accent: #6C9454;
+    --zen-card-bg: #1B2118;
+    --zen-card-border: #2C3827;
+    --zen-input-bg: #151A12;
+    --zen-input-border: #33422E;
+}
+
+html.dark .theme-zen .bg-blue-100,
+html.dark .theme-zen .dark\:bg-blue-900 {
+    background-color: #1F2D1B !important;
+    border: 1px solid #364E30 !important;
+    color: #DBEBD5 !important;
+}
+
+html.dark .theme-zen .assistant-message {
+    background-color: #182015 !important;
+    border: 1px solid #293823 !important;
+    color: #CADBC4 !important;
+}
+
+html.dark .theme-zen .context-editor-turn {
+    background-color: #161D13 !important;
+    border: 1px solid #2A3825 !important;
+}
+
+html.dark .theme-zen .tool-discovery-container {
+    background-color: #161E13 !important;
+    border: 1px dashed var(--zen-accent) !important;
+}
+
+html.dark .theme-zen details.group\/think div {
+    color: #A7CAA0 !important;
+}
+
+html.dark .theme-zen .codehilite {
+    background: #141A12;
+    color: #BDD1B7;
+    border: 1px solid #2B3825;
+}
+
+/* --- Zen Gardens Telemetry Theme --- */
+.theme-zen .telemetry-dashboard-container {
+    background-color: var(--zen-card-bg) !important;
+    border: 1px solid var(--zen-card-border) !important;
+    color: var(--zen-text) !important;
+    font-family: 'Georgia', serif !important;
+}
+.theme-zen .telemetry-header,
+.theme-zen .telemetry-filter-bar {
+    background-color: #F4F8F1 !important;
+    border-color: var(--zen-card-border) !important;
+    color: var(--zen-text) !important;
+}
+html.dark .theme-zen .telemetry-header,
+html.dark .theme-zen .telemetry-filter-bar {
+    background-color: #161C13 !important;
+}
+.theme-zen .telemetry-panel {
+    background-color: var(--zen-bg) !important;
+    border-color: var(--zen-card-border) !important;
+}
+.theme-zen .telemetry-stat-card {
+    background-color: var(--zen-card-bg) !important;
+    border-color: var(--zen-accent) !important;
+    color: var(--zen-primary) !important;
+}
+.theme-zen .telemetry-thought-bubble {
+    background-color: #F4F8F1 !important;
+    border: 1px solid #BDD6B0 !important;
+    border-left: 4px solid var(--zen-primary) !important;
+}
+html.dark .theme-zen .telemetry-thought-bubble {
+    background-color: #1A2417 !important;
+    border-color: #384F31 !important;
+}
+.theme-zen .telemetry-thought-bubble .thought-text-content {
+    color: #2E4225 !important;
+}
+html.dark .theme-zen .telemetry-thought-bubble .thought-text-content {
+    color: #A9CD9F !important;
+}
+.theme-zen .telemetry-output-bubble {
+    background-color: #FAFBF9 !important;
+    border: 1px solid #C8DEC2 !important;
+    border-left: 4px solid var(--zen-accent) !important;
+}
+html.dark .theme-zen .telemetry-output-bubble {
+    background-color: #161E13 !important;
+    border-color: #2F4229 !important;
+}
+.theme-zen .telemetry-output-bubble .chunk-text-content {
+    color: var(--zen-text) !important;
+}
+.theme-zen #telemetry-stream-feed,
+.theme-zen #telemetry-log,
+.theme-zen #agent-roster-list {
+    background-color: var(--zen-bg) !important;
+}
+

@@ -1,28 +1,75 @@
 # my_tools/html_analyzer.py
 
 import json
-from typing import Dict, Any, Optional
+import os
+from typing import Any, Dict, List, Optional
 
 from my_tools.codebase_manager import _CodebaseManager
+from my_tools.path_security import _normalize_rel_path, _resolve_and_validate_path
 
-# --- Helper Functions (Business Logic) ---
 
 def _helper_get_file_id(manager: _CodebaseManager, file_path: str) -> Optional[int]:
     """Given a file path, queries the DB for its unique ID."""
-    cursor = manager._execute_read_query("SELECT id FROM files WHERE path = ?", (file_path,))
+    norm = _normalize_rel_path(file_path)
+    cursor = manager._execute_read_query("SELECT id FROM files WHERE path = ?", (norm,))
     if cursor:
         row = cursor.fetchone()
-        return row['id'] if row else None
+        return row["id"] if row else None
     return None
 
+
+def _parse_html_live(content: str, element_type: Optional[str]) -> List[Dict[str, Any]]:
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(content, "lxml")
+    elements: List[Dict[str, Any]] = []
+
+    if element_type in (None, "form"):
+        for form in soup.find_all("form"):
+            elements.append({"type": "form", "details": {"action": form.get("action"), "method": form.get("method"), "id": form.get("id")}})
+
+    if element_type in (None, "link"):
+        for link in soup.find_all("link"):
+            elements.append({"type": "link", "details": {"rel": link.get("rel"), "href": link.get("href")}})
+
+    if element_type in (None, "script"):
+        for script in soup.find_all("script"):
+            elements.append({"type": "script", "details": {"src": script.get("src"), "type": script.get("type"), "inline": not bool(script.get("src"))}})
+
+    if element_type in (None, "htmx"):
+        for tag in soup.find_all(True):
+            hx_attrs = {k: v for k, v in tag.attrs.items() if k.startswith(("hx-", "data-hx-"))}
+            if hx_attrs:
+                elements.append({"type": "htmx", "details": {"tag": tag.name, "id": tag.get("id"), "attributes": hx_attrs}})
+
+    return elements
+
+
 def _helper_list_html_elements(manager: _CodebaseManager, file_path: str, element_type: Optional[str]) -> Dict[str, Any]:
-    """Helper to retrieve a list of structural elements from a given HTML file."""
-    file_id = _helper_get_file_id(manager, file_path)
+    norm_path = _normalize_rel_path(file_path)
+    _, full_path, rel_path, err = _resolve_and_validate_path(file_path)
+    if err and "Security Error" in err:
+        return {"file_path": norm_path, "error": err, "status": "error_security"}
+
+    if full_path and os.path.isfile(full_path):
+        try:
+            with open(full_path, "r", encoding="utf-8", errors="replace") as f:
+                content = f.read()
+            return {
+                "file_path": rel_path,
+                "filter": element_type or "all",
+                "elements": _parse_html_live(content, element_type),
+                "status": "success",
+            }
+        except Exception as e:
+            return {"file_path": rel_path, "error": str(e), "status": "error_read"}
+
+    file_id = _helper_get_file_id(manager, norm_path)
     if file_id is None:
-        return {"file_path": file_path, "error": "File not found or DB connection failed.", "status": "error_not_found"}
+        return {"file_path": norm_path, "error": "File not found in workspace or database.", "status": "error_not_found"}
 
     query = "SELECT element_type, data FROM html_elements WHERE file_id = ?"
-    params = [file_id]
+    params: List[Any] = [file_id]
     if element_type:
         query += " AND element_type = ?"
         params.append(element_type)
@@ -34,25 +81,12 @@ def _helper_list_html_elements(manager: _CodebaseManager, file_path: str, elemen
     elements = []
     for row in cursor.fetchall():
         try:
-            element_data = json.loads(row['data'])
-            elements.append({
-                "type": row['element_type'],
-                "details": element_data
-            })
+            elements.append({"type": row["element_type"], "details": json.loads(row["data"])})
         except (json.JSONDecodeError, TypeError):
-            # Handle cases where data might not be valid JSON or is None
-            elements.append({
-                "type": row['element_type'],
-                "error": "Could not parse element data.",
-                "raw_data": row['data']
-            })
+            elements.append({"type": row["element_type"], "error": "Could not parse element data.", "raw_data": row["data"]})
 
-    return {
-        "file_path": file_path,
-        "filter": element_type or "all",
-        "elements": elements,
-        "status": "success"
-    }
+    return {"file_path": norm_path, "filter": element_type or "all", "elements": elements, "status": "success"}
+
 
 # --- Public Tool Function ---
 
@@ -60,63 +94,20 @@ def list_html_elements(file_path: str, element_type: Optional[str] = None) -> st
     """
     Lists all structural elements or a specific type of element from an HTML file.
 
-    This tool can be used to find all forms, links, scripts, or htmx-specific attributes
-    within a given HTML file.
+    Finds forms, links, scripts, or htmx-specific attributes within a given HTML file.
 
-    @param file_path (string): The path to the HTML file to analyze. REQUIRED.
-    @param element_type (string): The specific type of element to filter for.
-        Valid types include: 'form', 'link', 'script', 'htmx'.
-        If omitted, all recognized structural elements are returned.
+    @param file_path (string): The project-relative path to the HTML file to analyze. REQUIRED.
+    @param element_type (string): Optional element filter: 'form', 'link', 'script', or 'htmx'.
     """
     if not file_path:
         return json.dumps({"error": "Missing required 'file_path' parameter.", "status": "error_missing_param"}, indent=2)
 
-    valid_elements = {'form', 'link', 'script', 'htmx', None}
+    valid_elements = {"form", "link", "script", "htmx", None}
     if element_type not in valid_elements:
         return json.dumps({
-            "error": f"Invalid 'element_type' parameter. Must be one of {sorted([e for e in valid_elements if e is not None])}.",
-            "status": "error_invalid_param"
+            "error": f"Invalid 'element_type' parameter. Must be one of {sorted(e for e in valid_elements if e is not None)}.",
+            "status": "error_invalid_param",
         }, indent=2)
 
     manager = _CodebaseManager()
-    result_dict = _helper_list_html_elements(manager, file_path, element_type)
-    return json.dumps(result_dict, indent=2)
-
-if __name__ == '__main__':
-    import os
-    print("--- Testing HTMLAnalyzer Tool ---")
-
-    workspace_dir = os.environ.get("CODEBASE_DB_PATH", ".")
-    db_path = os.path.join(workspace_dir, "project_context.db")
-
-    if not os.path.exists(db_path):
-        print(f"\nERROR: Database file '{os.path.abspath(db_path)}' not found.")
-    else:
-        print(f"Using database found at: '{os.path.abspath(db_path)}'")
-
-        # Dynamically find an HTML file from the DB to test against
-        manager = _CodebaseManager()
-        cursor = manager._execute_read_query("SELECT path FROM files WHERE type = 'html' LIMIT 1")
-
-        test_file = None
-        if cursor:
-            row = cursor.fetchone()
-            if row:
-                test_file = row['path']
-
-        if not test_file:
-            print("\nWARNING: No HTML files found in the database. Skipping tests.")
-        else:
-            print(f"\n--- Found test file in DB: '{test_file}' ---")
-
-            print(f"\n--- Test Call 1: list_html_elements(file_path='{test_file}') ---")
-            print(list_html_elements(file_path=test_file))
-
-            print(f"\n--- Test Call 2: list_html_elements(file_path='{test_file}', element_type='script') ---")
-            print(list_html_elements(file_path=test_file, element_type='script'))
-
-            print(f"\n--- Test Call 3: list_html_elements(file_path='{test_file}', element_type='htmx') ---")
-            print(list_html_elements(file_path=test_file, element_type='htmx'))
-
-            print(f"\n--- Test Call 4 (Error): list_html_elements(file_path='{test_file}', element_type='invalid_type') ---")
-            print(list_html_elements(file_path=test_file, element_type='invalid_type'))
+    return json.dumps(_helper_list_html_elements(manager, file_path, element_type), indent=2)

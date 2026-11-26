@@ -173,9 +173,12 @@
       "file": "Writer.json",
       "competency": "General-purpose high-quality content creation.",
       "tools": [
+        "get_project_state",
         "read_project_journal",
         "read_journal_entry",
-        "add_to_project_journal"
+        "add_to_project_journal",
+        "list_files",
+        "get_file_content"
       ]
     },
     {
@@ -183,9 +186,17 @@
       "file": "Editor.json",
       "competency": "Quality assurance for content, auditing, and polishing.",
       "tools": [
+        "get_project_state",
         "read_project_journal",
         "read_journal_entry",
-        "add_to_project_journal"
+        "add_to_project_journal",
+        "list_files",
+        "get_file_content",
+        "tavily_search",
+        "grokipedia_search",
+        "search_code",
+        "lint_code",
+        "analyze_seo_readability"
       ]
     },
     {

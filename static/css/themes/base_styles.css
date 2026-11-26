@@ -1,28 +1,215 @@
 /* static/css/themes/base_styles.css */
 
-/* --- Layout & Copy Button Styles --- */
+/* ==========================================================================
+   GLOBAL CSS VARIABLES & TOKENS
+   ========================================================================== */
+:root {
+    --app-bg: #f8fafc;
+    --app-text: #0f172a;
+    --card-bg: #ffffff;
+    --card-border: #e2e8f0;
+    --input-bg: #ffffff;
+    --input-border: #cbd5e1;
+    --input-text: #0f172a;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --user-msg-bg: #dbeafe;
+    --user-msg-border: #bfdbfe;
+    --user-msg-text: #1e3a8a;
+    --assistant-msg-bg: #f1f5f9;
+    --assistant-msg-border: #e2e8f0;
+    --assistant-msg-text: #1e293b;
+    --think-border: #f59e0b;
+    --think-text: #92400e;
+    --tool-call-bg: #f3e8ff;
+    --tool-call-border: #d8b4fe;
+    --tool-call-text: #6b21a8;
+    --tool-res-bg: #fefce8;
+    --tool-res-border: #fde047;
+    --tool-res-text: #713f12;
+}
+
+html.dark {
+    --app-bg: #0f172a;
+    --app-text: #f1f5f9;
+    --card-bg: #1e293b;
+    --card-border: #334155;
+    --input-bg: #0f172a;
+    --input-border: #475569;
+    --input-text: #f1f5f9;
+    --primary: #3b82f6;
+    --primary-hover: #60a5fa;
+    --user-msg-bg: #1e3a8a;
+    --user-msg-border: #1d4ed8;
+    --user-msg-text: #dbeafe;
+    --assistant-msg-bg: #1e293b;
+    --assistant-msg-border: #334155;
+    --assistant-msg-text: #f1f5f9;
+    --think-border: #d97706;
+    --think-text: #fcd34d;
+    --tool-call-bg: #581c87;
+    --tool-call-border: #7e22ce;
+    --tool-call-text: #f3e8ff;
+    --tool-res-bg: #713f12;
+    --tool-res-border: #a16207;
+    --tool-res-text: #fef9c3;
+}
+
+/* Base Body Styling */
+body {
+    background-color: var(--app-bg);
+    color: var(--app-text);
+    transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+/* ==========================================================================
+   TOP APP BAR & THEME CONTROLS
+   ========================================================================== */
+.theme-toggle-btn.active-theme-btn {
+    background-color: var(--primary) !important;
+    color: #ffffff !important;
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 8px rgba(37, 99, 235, 0.4);
+}
+
+.theme-toggle-btn.active-mode {
+    background-color: #334155;
+    color: #f8fafc;
+    border-color: #64748b;
+}
+
+/* ==========================================================================
+   TAB BAR & ACTIVE TABS
+   ========================================================================== */
+.tab-button.active,
+.tab-button.border-blue-500 {
+    border-bottom: 2px solid var(--primary) !important;
+    color: var(--primary) !important;
+    font-weight: 700 !important;
+}
+
+/* ==========================================================================
+   CODE BLOCKS & COPY BUTTONS
+   ========================================================================== */
 .markdown-content pre {
     border-radius: 0.375rem;
     padding: 1em;
-    overflow-x: auto; /* Fixes text overflow */
-    font-size: 75%;
+    overflow-x: auto;
+    font-size: 85%;
+    line-height: 1.45;
 }
+
 .code-container {
     position: relative;
     margin-top: 1em;
     margin-bottom: 1em;
 }
+
 .code-container pre {
     margin: 0;
 }
+
 .copy-btn {
-    position: absolute; top: 0.5rem; right: 0.5rem; padding: 0.25rem 0.5rem;
-    background-color: #e5e7eb; color: #374151; border-radius: 0.25rem;
-    font-size: 0.875rem; font-weight: 600; z-index: 10; border: 1px solid #d1d5db;
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    background-color: #e2e8f0;
+    color: #334155;
+    border-radius: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    z-index: 10;
+    border: 1px solid #cbd5e1;
+    cursor: pointer;
+    transition: all 0.15s ease;
 }
-.copy-btn:hover { background-color: #d1d5db; }
+
+.copy-btn:hover {
+    background-color: #cbd5e1;
+    color: #0f172a;
+}
 
 .dark .copy-btn {
-    background-color: #4b5563; color: #e5e7eb; border: 1px solid #374151;
+    background-color: #334155;
+    color: #cbd5e1;
+    border: 1px solid #475569;
 }
-.dark .copy-btn:hover { background-color: #6b7280; }
+
+.dark .copy-btn:hover {
+    background-color: #475569;
+    color: #f8fafc;
+}
+
+/* ==========================================================================
+   REASONING / THINKING ACCORDION
+   ========================================================================== */
+details.group\/think {
+    transition: all 0.2s ease;
+}
+
+details.group\/think summary {
+    user-select: none;
+    cursor: pointer;
+}
+
+/* ==========================================================================
+   CUSTOM SLIDERS & RANGE INPUTS
+   ========================================================================== */
+input[type="range"] {
+    accent-color: var(--primary);
+}
+
+/* ==========================================================================
+   DEFAULT LIGHT MODE OVERRIDES
+   ========================================================================== */
+html:not(.dark) .telemetry-dashboard-container {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+
+html:not(.dark) .telemetry-header,
+html:not(.dark) .telemetry-filter-bar {
+    background-color: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+
+html:not(.dark) .telemetry-panel {
+    background-color: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+}
+
+html:not(.dark) .telemetry-stat-card {
+    background-color: #ffffff !important;
+    border-color: #94a3b8 !important;
+    color: #1e293b !important;
+}
+
+html:not(.dark) .telemetry-roster-card,
+html:not(.dark) .telemetry-event-card {
+    background-color: #ffffff !important;
+    border-color: #e2e8f0 !important;
+    color: #1e293b !important;
+}
+
+html:not(.dark) .telemetry-thought-bubble {
+    background-color: #fffbeb !important;
+    border-color: #fcd34d !important;
+    border-left-color: #d97706 !important;
+    color: #78350f !important;
+}
+
+html:not(.dark) .telemetry-output-bubble {
+    background-color: #f0fdf4 !important;
+    border-color: #86efac !important;
+    border-left-color: #059669 !important;
+    color: #064e3b !important;
+}
+
+html:not(.dark) #telemetry-stream-feed,
+html:not(.dark) #telemetry-log,
+html:not(.dark) #agent-roster-list {
+    background-color: #f8fafc !important;
+}

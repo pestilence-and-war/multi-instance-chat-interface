@@ -1,22 +1,24 @@
 # my_tools/codebase_manager.py
 #
-# FINAL VERSION - 2025-08-06
-#
-# This is the single source of truth for all database interactions.
-# It now supports separate, dedicated connections for safe read-only queries
-# and for explicit write operations to prevent "readonly database" errors.
+# Single source of truth for all project_context.db SQLite interactions.
+# Supports separate read-only and read-write connections and automatically
+# resets connections if CODEBASE_DB_PATH changes at runtime.
 
+import logging
 import os
 import sqlite3
-from typing import Dict, Any, Optional, List
+
+logger = logging.getLogger(__name__)
+
 
 class _CodebaseManager:
     _instance = None
     _db_filename = "project_context.db"
-    
-    # We now manage two separate connection objects to enforce safety.
+
     _read_conn = None
+    _read_db_path = None
     _write_conn = None
+    _write_db_path = None
 
     def __new__(cls, *args, **kwargs):
         if cls._instance is None:
@@ -30,68 +32,95 @@ class _CodebaseManager:
         Useful when the database path (project root) changes during runtime.
         """
         if cls._read_conn:
-            try: cls._read_conn.close()
-            except: pass
+            try:
+                cls._read_conn.close()
+            except Exception:
+                pass
             cls._read_conn = None
-            
+            cls._read_db_path = None
+
         if cls._write_conn:
-            try: cls._write_conn.close()
-            except: pass
+            try:
+                cls._write_conn.close()
+            except Exception:
+                pass
             cls._write_conn = None
-        print(f"CodebaseManager: Database connections reset. New path will be derived from CODEBASE_DB_PATH='{os.environ.get('CODEBASE_DB_PATH')}'")
+            cls._write_db_path = None
+
+        logger.debug(
+            "CodebaseManager: Database connections reset. CODEBASE_DB_PATH='%s'",
+            os.environ.get("CODEBASE_DB_PATH"),
+        )
 
     def _get_db_path(self) -> str:
         """(Internal) Helper to consistently construct the database path."""
         workspace_dir = os.environ.get("CODEBASE_DB_PATH", ".")
         return os.path.abspath(os.path.join(workspace_dir, self.__class__._db_filename))
 
+    def db_exists(self) -> bool:
+        """Returns True if project_context.db exists for the active workspace."""
+        return os.path.isfile(self._get_db_path())
+
     def _get_read_connection(self):
         """(Internal) Gets a safe, read-only database connection for SELECT queries."""
-        # Use the existing connection if available
-        if self.__class__._read_conn:
+        db_path = self._get_db_path()
+        if self.__class__._read_conn and self.__class__._read_db_path == db_path:
             return self.__class__._read_conn
 
-        db_path = self._get_db_path()
+        if self.__class__._read_conn and self.__class__._read_db_path != db_path:
+            try:
+                self.__class__._read_conn.close()
+            except Exception:
+                pass
+            self.__class__._read_conn = None
+            self.__class__._read_db_path = None
+
         if not os.path.exists(db_path):
-            print(f"FATAL: [_CodebaseManager] Read-DB not found at '{db_path}'")
+            logger.debug("Read-DB not found at '%s'", db_path)
             return None
-        
+
         try:
-            # Connect using the specific read-only URI mode
             db_uri = f"file:{db_path}?mode=ro"
             connection = sqlite3.connect(db_uri, uri=True, check_same_thread=False)
             connection.row_factory = sqlite3.Row
             self.__class__._read_conn = connection
+            self.__class__._read_db_path = db_path
             return self.__class__._read_conn
         except sqlite3.Error as e:
-            print(f"FATAL: [_CodebaseManager] Could not connect to Read-DB: {e}")
+            logger.warning("Could not connect to Read-DB '%s': %s", db_path, e)
             return None
 
     def _get_write_connection(self):
         """(Internal) Gets a read-write database connection for INSERT/UPDATE/DELETE."""
-        # Use the existing connection if available
-        if self.__class__._write_conn:
+        db_path = self._get_db_path()
+        if self.__class__._write_conn and self.__class__._write_db_path == db_path:
             return self.__class__._write_conn
 
-        db_path = self._get_db_path()
+        if self.__class__._write_conn and self.__class__._write_db_path != db_path:
+            try:
+                self.__class__._write_conn.close()
+            except Exception:
+                pass
+            self.__class__._write_conn = None
+            self.__class__._write_db_path = None
+
         if not os.path.exists(db_path):
-            print(f"FATAL: [_CodebaseManager] Write-DB not found at '{db_path}'")
+            logger.debug("Write-DB not found at '%s'", db_path)
             return None
-            
+
         try:
-            # Connect in standard read-write mode
             connection = sqlite3.connect(db_path, check_same_thread=False)
             connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON")
             self.__class__._write_conn = connection
+            self.__class__._write_db_path = db_path
             return self.__class__._write_conn
         except sqlite3.Error as e:
-            print(f"FATAL: [_CodebaseManager] Could not connect to Write-DB: {e}")
+            logger.warning("Could not connect to Write-DB '%s': %s", db_path, e)
             return None
 
     def _execute_read_query(self, query: str, params: tuple = ()):
-        """
-        (Internal) For SELECT queries. Uses a read-only connection.
-        """
+        """(Internal) For SELECT queries. Uses a read-only connection."""
         connection = self._get_read_connection()
         if not connection:
             return None
@@ -100,27 +129,33 @@ class _CodebaseManager:
             cursor.execute(query, params)
             return cursor
         except sqlite3.Error as e:
-            print(f"Read query error: {e}")
+            logger.warning("Read query error: %s", e)
             if self.__class__._read_conn:
-                self.__class__._read_conn.close()
-            self.__class__._read_conn = None # Force reconnect next time
+                try:
+                    self.__class__._read_conn.close()
+                except Exception:
+                    pass
+            self.__class__._read_conn = None
+            self.__class__._read_db_path = None
             return None
 
     def _execute_write_query(self, query: str, params: tuple = ()):
-        """
-        (Internal) For INSERT, UPDATE, DELETE. Uses a read-write connection.
-        """
+        """(Internal) For INSERT, UPDATE, DELETE. Uses a read-write connection."""
         connection = self._get_write_connection()
         if not connection:
             return None
         try:
             cursor = connection.cursor()
             cursor.execute(query, params)
-            connection.commit() # CRITICAL: Commit the transaction to save changes
+            connection.commit()
             return cursor
         except sqlite3.Error as e:
-            print(f"Write query error: {e}")
+            logger.warning("Write query error: %s", e)
             if self.__class__._write_conn:
-                self.__class__._write_conn.close()
-            self.__class__._write_conn = None # Force reconnect next time
+                try:
+                    self.__class__._write_conn.close()
+                except Exception:
+                    pass
+            self.__class__._write_conn = None
+            self.__class__._write_db_path = None
             return None

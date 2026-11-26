@@ -57,6 +57,48 @@ function applyPygmentsTheme() {
 }
 
 /**
+ * Updates button active styling across top app bar.
+ */
+function updateThemeButtonsUI() {
+    const isDark = document.documentElement.classList.contains('dark');
+    const activeTheme = localStorage.getItem('activeTheme');
+
+    // Update Dark Mode toggle
+    const darkModeBtn = document.getElementById('darkModeToggle');
+    const darkIcon = document.getElementById('dark-mode-icon');
+    const darkText = document.getElementById('dark-mode-text');
+    if (darkModeBtn) {
+        if (isDark) {
+            darkModeBtn.classList.add('active-mode');
+            if (darkIcon) darkIcon.textContent = '☀️';
+            if (darkText) darkText.textContent = 'Light Mode';
+        } else {
+            darkModeBtn.classList.remove('active-mode');
+            if (darkIcon) darkIcon.textContent = '🌙';
+            if (darkText) darkText.textContent = 'Dark Mode';
+        }
+    }
+
+    // Update Theme Buttons
+    const themeButtons = {
+        'default': document.getElementById('defaultThemeBtn'),
+        '80s': document.getElementById('80sThemeToggle'),
+        'zen': document.getElementById('zenThemeToggle'),
+        'hotseat': document.getElementById('hotseatThemeToggle')
+    };
+
+    Object.entries(themeButtons).forEach(([key, btn]) => {
+        if (!btn) return;
+        const isActive = (key === 'default' && !activeTheme) || (activeTheme === key);
+        if (isActive) {
+            btn.classList.add('active-theme-btn');
+        } else {
+            btn.classList.remove('active-theme-btn');
+        }
+    });
+}
+
+/**
  * Sets the active theme for the application.
  * @param {string | null} themeName - The name of the theme to activate (e.g., '80s'), or null to disable.
  */
@@ -96,8 +138,10 @@ function setTheme(themeName) {
         localStorage.removeItem('activeTheme');
     }
 
+    updateThemeButtonsUI();
+
     // Dispatch a general theme changed event
-    document.dispatchEvent(new CustomEvent('themeChanged'));
+    document.dispatchEvent(new CustomEvent('themeChanged', { detail: { theme: themeName } }));
 }
 
 /**
@@ -107,7 +151,8 @@ function toggleDarkMode() {
     const isDark = document.documentElement.classList.toggle('dark');
     localStorage.setItem('darkMode', isDark ? 'enabled' : 'disabled');
     applyPygmentsTheme(); // Re-apply the correct syntax highlighting
-    document.dispatchEvent(new CustomEvent('themeChanged'));
+    updateThemeButtonsUI();
+    document.dispatchEvent(new CustomEvent('themeChanged', { detail: { isDark } }));
 }
 
 /**
@@ -126,6 +171,8 @@ function initializeThemes() {
     const activeTheme = localStorage.getItem('activeTheme');
     if (activeTheme) {
         setTheme(activeTheme);
+    } else {
+        updateThemeButtonsUI();
     }
 }
 

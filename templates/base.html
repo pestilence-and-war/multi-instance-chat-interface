@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Multi LLM Chat{% endblock %}</title>
+    <title>{% block title %}Multi-Instance Digital Office{% endblock %}</title>
 
     <!-- Base Project CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
@@ -35,7 +35,7 @@
 </head>
 
 <!-- The 'dark' class will be added here by theme_manager.js -->
-<body class="bg-gray-100 dark:bg-gray-900 font-sans text-gray-800 dark:text-gray-200">
+<body class="bg-gray-100 dark:bg-gray-900 font-sans text-gray-800 dark:text-gray-200 min-h-dvh flex flex-col">
 
     <!-- Container for 80s Theme Background Effects -->
     <div id="background-80s-effects">
@@ -48,59 +48,121 @@
         <div class="laser"></div>
     </div>
 
-    <!-- THEME CONTROLS -->
-    <button type="button" id="darkModeToggle" onclick="toggleDarkMode()" class="m-2 p-2 border rounded dark:border-gray-600">Toggle Dark Mode</button>
-    <button type="button" id="defaultThemeBtn" onclick="setTheme(null)" class="m-2 p-2 border rounded dark:border-gray-600">Default Theme</button>
-    <button type="button" id="80sThemeToggle" onclick="setTheme('80s')" class="m-2 p-2 border rounded dark:border-gray-600">Toggle 80s Theme</button>
-    <button type="button" id="zenThemeToggle" onclick="setTheme('zen')" class="m-2 p-2 border rounded dark:border-gray-600">Toggle Zen Theme</button>
-    <button type="button" id="hotseatThemeToggle" onclick="setTheme('hotseat')" class="m-2 p-2 border rounded dark:border-gray-600">The Hotseat</button>
-
-    <!-- PROJECT CONTROLS -->
-    <div class="m-2 p-2 border rounded dark:border-gray-600 inline-flex items-center gap-2">
-        <label for="project-root-select" class="text-sm font-semibold">Project:</label>
-        <select name="project_root" id="project-root-select" 
-                hx-get="/api/workspace/list" 
-                hx-trigger="load, refreshProjectList from:body"
-                class="border rounded px-2 py-1 text-sm w-48 dark:bg-gray-800 dark:text-gray-200 font-mono">
-            <option value="">Loading...</option>
-        </select>
-        <button hx-post="/config/project-root" hx-include="#project-root-select" hx-target="#project-root-status" 
-                class="bg-blue-500 text-white px-3 py-1 rounded text-sm hover:bg-blue-600 transition-colors">
-            Set
-        </button>
-
-        <!-- Create New Project -->
-        <div class="ml-2 border-l pl-2 border-gray-300 dark:border-gray-600 flex items-center gap-2">
-            <input type="text" name="new_project_name" id="new-project-input" 
-                   class="border rounded px-2 py-1 text-sm w-32 dark:bg-gray-800 dark:text-gray-200 hidden" 
-                   placeholder="New Name"
-                   onkeyup="if(event.key==='Enter') document.getElementById('create-project-btn').click()">
-            <button type="button" onclick="const input = document.getElementById('new-project-input'); const btn = document.getElementById('create-project-btn'); input.classList.toggle('hidden'); btn.classList.toggle('hidden'); if(!input.classList.contains('hidden')) input.focus();"
-                    class="bg-gray-500 text-white px-2 py-1 rounded text-xs hover:bg-gray-600 transition-colors">
-                New
+    <!-- TOP APP BAR (NAVIGATION, PROJECT WORKSPACE & THEMES) -->
+    <header class="app-top-bar mx-3 mt-2.5 mb-2 px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700/80 bg-white/95 dark:bg-gray-800/95 shadow-sm backdrop-blur-md flex flex-wrap items-center justify-between gap-2.5 transition-colors z-30">
+        <!-- Brand & Sidebar Toggle -->
+        <div class="flex items-center gap-2.5">
+            <button type="button"
+                    id="sidebar-toggle-btn"
+                    onclick="toggleWorkspaceSidebar()"
+                    title="Toggle Conversations Sidebar"
+                    aria-label="Toggle Conversations Sidebar"
+                    class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-700 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                <span>☰</span>
+                <span class="hidden sm:inline">Workspace</span>
             </button>
-            <button hx-post="/api/workspace/create" hx-include="#new-project-input" hx-target="#project-root-status"
-                    id="create-project-btn"
-                    class="bg-green-600 text-white px-2 py-1 rounded text-xs hover:bg-green-700 transition-colors hidden">
-                Create
-            </button>
+            <h1 class="text-base md:text-lg font-bold tracking-tight glitch-text" data-text="Digital Office">
+                Digital Office
+            </h1>
         </div>
 
-        <span id="project-root-status" class="text-xs ml-2"></span>
+        <!-- Project & Workspace Controls -->
+        <div class="project-controls-group flex flex-wrap items-center gap-2">
+            <div class="inline-flex items-center gap-1.5">
+                <label for="project-root-select" class="text-xs font-semibold text-gray-700 dark:text-gray-300">Project:</label>
+                <select name="project_root" id="project-root-select"
+                        hx-get="/api/workspace/list"
+                        hx-trigger="load, refreshProjectList from:body"
+                        onchange="document.getElementById('set-project-root-btn').click()"
+                        class="project-select border border-gray-300 dark:border-gray-600 rounded-lg px-2.5 py-1 text-xs w-44 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-200 font-mono focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                    <option value="">Loading...</option>
+                </select>
+                <button type="button"
+                        id="set-project-root-btn"
+                        hx-post="/config/project-root"
+                        hx-include="#project-root-select"
+                        hx-target="#project-root-status"
+                        class="bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-colors">
+                    Set
+                </button>
+            </div>
 
-        <!-- DB Controls -->
-        <div class="ml-4 border-l pl-4 border-gray-300 dark:border-gray-600 flex items-center gap-2">
-            <button hx-post="/project/build-db" 
-                    hx-target="#modal-container" 
-                    hx-confirm="Rebuild the project database? This may take a moment."
-                    class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded text-sm transition-colors">
-                Build DB
-            </button>
-            <span id="db-build-status" class="text-xs"></span>
+            <!-- Create New Project -->
+            <div class="border-l border-gray-300 dark:border-gray-700 pl-2 flex items-center gap-1.5">
+                <input type="text" name="new_project_name" id="new-project-input"
+                       class="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1 text-xs w-28 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-200 hidden focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                       placeholder="New Project..."
+                       onkeyup="if(event.key==='Enter') document.getElementById('create-project-btn').click()">
+                <button type="button"
+                        onclick="const input = document.getElementById('new-project-input'); const btn = document.getElementById('create-project-btn'); input.classList.toggle('hidden'); btn.classList.toggle('hidden'); if(!input.classList.contains('hidden')) input.focus();"
+                        class="bg-gray-600 hover:bg-gray-700 text-white px-2 py-1 rounded-lg text-xs font-medium transition-colors">
+                    + Project
+                </button>
+                <button type="button"
+                        hx-post="/api/workspace/create"
+                        hx-include="#new-project-input"
+                        hx-target="#project-root-status"
+                        id="create-project-btn"
+                        class="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded-lg text-xs font-medium transition-colors hidden">
+                    Create
+                </button>
+            </div>
+
+            <span id="project-root-status" class="text-xs"></span>
+
+            <!-- Codebase DB Build & Project Journal Controls -->
+            <div class="border-l border-gray-300 dark:border-gray-700 pl-2 flex items-center gap-1.5">
+                <button type="button"
+                        hx-post="/project/build-db"
+                        hx-target="#modal-container"
+                        hx-confirm="Rebuild the project codebase database for the active project?"
+                        class="bg-purple-600 hover:bg-purple-700 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-colors">
+                    Build DB
+                </button>
+                <button type="button"
+                        hx-get="{{ url_for('view_project_journal') }}"
+                        hx-target="#global-journal-drawer"
+                        hx-swap="innerHTML"
+                        title="Open Shared Project Journal & Kanban Milestones"
+                        class="bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-colors flex items-center gap-1">
+                    <span>📓</span> <span class="hidden md:inline">Journal</span>
+                </button>
+                <button type="button"
+                        class="telemetry-nav-btn bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg text-xs font-bold transition-colors flex items-center gap-1"
+                        hx-get="{{ url_for('telemetry_view') }}"
+                        hx-target="#chat-content-area"
+                        hx-swap="innerHTML">
+                    <span>📡</span> <span class="hidden md:inline">Telemetry</span>
+                </button>
+                <span id="db-build-status" class="text-xs"></span>
+            </div>
         </div>
-    </div>
 
-    <div class="container mx-auto p-4 max-w-6xl">
+        <!-- Theme Switchers -->
+        <div class="theme-controls-group flex flex-wrap items-center gap-1">
+            <button type="button" id="darkModeToggle" onclick="toggleDarkMode()" class="theme-toggle-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition-all flex items-center gap-1">
+                <span id="dark-mode-icon">🌙</span>
+                <span id="dark-mode-text" class="hidden xl:inline">Dark Mode</span>
+            </button>
+            <button type="button" id="defaultThemeBtn" onclick="setTheme(null)" class="theme-toggle-btn px-2 py-1 text-xs font-semibold rounded-lg border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition-all">
+                Default
+            </button>
+            <button type="button" id="80sThemeToggle" onclick="setTheme('80s')" class="theme-toggle-btn px-2 py-1 text-xs font-semibold rounded-lg border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition-all" title="80s Cyber Theme">
+                ⚡ <span class="hidden xl:inline">80s</span>
+            </button>
+            <button type="button" id="zenThemeToggle" onclick="setTheme('zen')" class="theme-toggle-btn px-2 py-1 text-xs font-semibold rounded-lg border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition-all" title="Zen Garden Theme">
+                🌿 <span class="hidden xl:inline">Zen</span>
+            </button>
+            <button type="button" id="hotseatThemeToggle" onclick="setTheme('hotseat')" class="theme-toggle-btn px-2 py-1 text-xs font-semibold rounded-lg border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition-all" title="The Hotseat Theme">
+                🔥 <span class="hidden xl:inline">Hotseat</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Global Project Journal Drawer Container -->
+    <div id="global-journal-drawer" class="mx-3"></div>
+
+    <div class="w-full max-w-[1600px] mx-auto px-3 pb-3 flex-1 flex flex-col min-w-0">
 
         <!-- Hotseat Theme Elements -->
         <div id="inactivity-timer-bar"></div>
@@ -120,16 +182,11 @@
     <!-- Global Modal Container -->
     <div id="modal-container"></div>
 
-    <!-- 
-      ================================================================
-      PROJECT-SPECIFIC JAVASCRIPT
-      ================================================================
-    -->
+    <!-- PROJECT-SPECIFIC JAVASCRIPT -->
     <script src="{{ url_for('static', filename='js/theme_manager.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/streaming.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/script.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/hotseat_effects.js') }}" defer></script>
-    <!-- The other theme JS files (80s, zen) will be loaded dynamically by the theme_manager -->
 
 </body>
 </html>

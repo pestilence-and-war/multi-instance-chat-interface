@@ -13,8 +13,8 @@ The entire system is managed via the **Project Manager (PM)** or specialized "Di
 The **Project Journal** is the "Source of Truth" for the entire office. It is a shared, searchable, and persistent space where all specialists record their progress, findings, and deliverables.
 
 -   **Master_Plan (The State Machine)**: A versioned entry containing a strict **Kanban Checklist** (`[ ]` for pending, `[x]` for completed). This allows the system to recover from failures and resume work exactly where it left off.
--   **Research_Findings**: Raw data, facts, and the **Source Manifest**.
--   **Final_Draft**: The primary output (e.g., a blog post, script, or code).
+-   **Research_Findings / Milestone Research**: Raw data, facts, and the **Source Manifest** (either saved under `Research_Findings` or scoped per milestone, e.g. `Research_Findings_v2`, `Milestone_1_Research`).
+-   **Final_Draft / Deliverable Entries**: The primary output (e.g., blog post, script, system architecture, or disk file).
 -   **Editor_Feedback / Test_Report**: Critiques, audit results, and rejection reasons.
 -   **Technical_Architecture**: System designs and implementation plans.
 
@@ -38,11 +38,12 @@ To eliminate hallucinations, the office follows a strict data anchoring protocol
 
 The **Diagnostic Loop** is orchestrated by the **Project Manager** in response to feedback from the **Editor** or **Test Engineer**.
 
-1.  **Orchestration**: The PM hires a Specialist and an Auditor.
-2.  **Audit**: The Auditor compares the work to the research and rules. They issue a `PASS` or `FAIL`.
-3.  **Triage**: If a `FAIL` occurs, the PM reads the **Editor_Feedback** or **[FRAUD_DETECTED]** tag.
-4.  **Correction**: The PM re-delegates the specific fix to the Specialist with the exact failure reason.
-5.  **Finalization**: The project only completes when the Auditor issues a `PASS`.
+1.  **Orchestration**: The PM delegates to a Specialist and an Auditor. The PM specifies the exact target entry titles, version pins, or disk file paths to audit.
+2.  **Flexible & Version-Aware Audit**: The Auditor dynamically identifies the target research and draft (journal entries or disk files), verifies they belong to the matching milestone iteration (preventing latest-version mismatch false fails), and executes quote-first fact verification.
+3.  **Verdict**: The Auditor issues `<VERDICT>PASS</VERDICT>` or `<VERDICT>FAIL</VERDICT> <REASON>[TAG] ...</REASON>` (with `[SOURCE_FAIL]`, `[NARRATIVE_FAIL]`, or `[FRAUD_DETECTED]`), and logs detailed notes in `Editor_Feedback`.
+4.  **Triage**: If a `FAIL` occurs, the PM reads the **Editor_Feedback** or failure reason tag.
+5.  **Correction**: The PM re-delegates the specific fix to the Specialist with the exact failure reason.
+6.  **Finalization**: The milestone/project only completes when the Auditor issues a `PASS`.
 
 ## 6. Recursive Planning
 
@@ -71,7 +72,7 @@ The **📡 Office Telemetry** dashboard provides a real-time, detached view of a
 ## 9. Operational Standards
 
 -   **Windows-Aware**: Shell tools automatically handle path security and command translation (e.g., `python3` to `python`).
--   **Background Services**: Long-running tasks (like web servers) must use `start_background_service` to prevent hanging the orchestration loop.
+-   **Background Services & Process Safety**: Long-running tasks (like web servers) must use `start_background_service` and be cleaned up with `stop_service(pid)`. Agents are strictly forbidden from executing blanket process kills (such as `taskkill /IM python.exe` or `pkill python`) as this terminates the host application.
 -   **Context Efficiency**: Orchestrators receive **truncated summaries** of specialist outputs. Full data must be read from the Journal.
 -   **Markdown First**: All entries use Markdown for structure.
 -   **Silence is Mandatory**: High-level orchestrators often output only tool calls to ensure speed and focus.

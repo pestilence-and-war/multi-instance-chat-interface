@@ -216,3 +216,152 @@
     color: #fff !important; /* White text for better contrast on highlight */
     text-shadow: 0 0 5px #fff; /* White text glow on highlight */
 }
+
+/* App Top Bar */
+.theme-hotseat .app-top-bar {
+    background-color: var(--hotseat-obsidian) !important;
+    border: 1px solid var(--hotseat-border) !important;
+    box-shadow: 0 0 15px rgba(255, 85, 0, 0.4) !important;
+}
+
+/* Tabs & Tab Buttons */
+.theme-hotseat #tab-bar {
+    border-bottom: 2px solid var(--hotseat-border) !important;
+}
+
+.theme-hotseat .tab-button {
+    color: var(--hotseat-text) !important;
+    border-bottom: 2px solid transparent !important;
+}
+
+.theme-hotseat .tab-button:hover,
+.theme-hotseat .tab-button.active,
+.theme-hotseat .tab-button.border-blue-500 {
+    color: var(--hotseat-accent) !important;
+    border-bottom: 2px solid var(--hotseat-accent) !important;
+    text-shadow: 0 0 8px var(--hotseat-accent) !important;
+}
+
+/* Active Theme Switcher Button */
+.theme-hotseat .theme-toggle-btn.active-theme-btn {
+    background-color: var(--hotseat-accent) !important;
+    color: #000000 !important;
+    border-color: var(--hotseat-accent) !important;
+    box-shadow: 0 0 15px var(--hotseat-accent) !important;
+    text-shadow: none !important;
+}
+
+/* Sliders */
+.theme-hotseat input[type="range"] {
+    accent-color: var(--hotseat-text) !important;
+}
+
+/* Context Editor */
+.theme-hotseat .context-editor-container {
+    background-color: var(--hotseat-bg) !important;
+    border: 1px solid var(--hotseat-border) !important;
+    box-shadow: 0 0 18px rgba(255, 85, 0, 0.5) !important;
+}
+
+.theme-hotseat .context-editor-turn {
+    background-color: var(--hotseat-obsidian) !important;
+    border: 1px solid var(--hotseat-border) !important;
+    box-shadow: inset 0 0 6px rgba(255, 85, 0, 0.25) !important;
+}
+
+/* Tool Discovery */
+.theme-hotseat .tool-discovery-container {
+    background-color: #1A110D !important;
+    border: 1px dashed var(--hotseat-border) !important;
+    box-shadow: 0 0 10px rgba(255, 85, 0, 0.3) !important;
+}
+
+.theme-hotseat .tool-discovery-heading {
+    color: var(--hotseat-accent) !important;
+    text-shadow: 0 0 5px var(--hotseat-accent) !important;
+}
+
+.theme-hotseat .tool-discovery-module-btn {
+    background-color: var(--hotseat-obsidian) !important;
+    color: var(--hotseat-accent) !important;
+    border: 1px solid var(--hotseat-border) !important;
+    box-shadow: 0 0 6px rgba(255, 85, 0, 0.4) !important;
+}
+
+.theme-hotseat .tool-discovery-item {
+    background-color: var(--hotseat-obsidian) !important;
+    border: 1px solid var(--hotseat-border) !important;
+}
+
+/* Thinking accordion */
+.theme-hotseat details.group\/think {
+    border-left: 3px solid var(--hotseat-accent) !important;
+}
+
+.theme-hotseat details.group\/think summary {
+    color: var(--hotseat-accent) !important;
+    text-shadow: 0 0 4px var(--hotseat-accent) !important;
+}
+
+.theme-hotseat details.group\/think div {
+    color: #FFB839 !important;
+    text-shadow: 0 0 2px rgba(255, 184, 57, 0.4) !important;
+}
+
+/* Tool Calls & Results */
+.theme-hotseat .assistant-message .bg-purple-50,
+.theme-hotseat .assistant-message .dark\:bg-purple-900\/50 {
+    background-color: #241412 !important;
+    border: 1px dashed var(--hotseat-border) !important;
+}
+
+.theme-hotseat .bg-yellow-50,
+.theme-hotseat .dark\:bg-yellow-900\/50 {
+    background-color: #261208 !important;
+    border: 1px solid var(--hotseat-border) !important;
+    box-shadow: 0 0 10px rgba(255, 85, 0, 0.4) !important;
+}
+
+/* --- The Hotseat Telemetry Theme --- */
+.theme-hotseat .telemetry-dashboard-container {
+    background-color: #110C0B !important;
+    border: 1px solid var(--hotseat-border) !important;
+    box-shadow: 0 0 15px rgba(255, 85, 0, 0.5) !important;
+}
+.theme-hotseat .telemetry-header,
+.theme-hotseat .telemetry-filter-bar {
+    background-color: #1C1616 !important;
+    border-color: var(--hotseat-border) !important;
+}
+.theme-hotseat .telemetry-panel {
+    background-color: #150F0E !important;
+    border-color: var(--hotseat-border) !important;
+}
+.theme-hotseat .telemetry-stat-card {
+    background-color: #241412 !important;
+    border-color: var(--hotseat-border) !important;
+    color: var(--hotseat-accent) !important;
+}
+.theme-hotseat .telemetry-thought-bubble {
+    background-color: #2A1208 !important;
+    border: 1px solid var(--hotseat-border) !important;
+    border-left: 4px solid var(--hotseat-accent) !important;
+    box-shadow: 0 0 10px rgba(255, 85, 0, 0.3) !important;
+}
+.theme-hotseat .telemetry-thought-bubble .thought-text-content {
+    color: var(--hotseat-accent) !important;
+    text-shadow: 0 0 4px var(--hotseat-text) !important;
+}
+.theme-hotseat .telemetry-output-bubble {
+    background-color: #1F100A !important;
+    border: 1px solid var(--hotseat-border) !important;
+    border-left: 4px solid var(--hotseat-text) !important;
+}
+.theme-hotseat .telemetry-output-bubble .chunk-text-content {
+    color: var(--hotseat-text) !important;
+}
+.theme-hotseat #telemetry-stream-feed,
+.theme-hotseat #telemetry-log,
+.theme-hotseat #agent-roster-list {
+    background-color: #0E0A09 !important;
+}

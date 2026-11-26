@@ -84,116 +84,241 @@
 .theme-80s .laser:nth-child(8) { background: var(--neon-gold); box-shadow: 0 0 15px var(--neon-gold), 0 0 20px var(--neon-gold); animation-duration: 100s; animation-delay: -0s; animation-name: scan8; }
 .theme-80s .laser:nth-child(9) { background: var(--neon-blue); box-shadow: 0 0 15px var(--neon-blue), 0 0 20px var(--neon-blue); animation-duration: 90s; animation-delay: -5.5s; animation-name: scan9; }
 
-.theme-80s .bg-gray-100, .theme-80s .bg-white, .theme-80s .bg-indigo-50, .theme-80s .bg-gray-50 {
-    background-color: #40207a5d !important;
+/* Base Containers */
+.theme-80s .bg-gray-100,
+.theme-80s .bg-white,
+.theme-80s .bg-indigo-50,
+.theme-80s .bg-gray-50,
+.theme-80s .bg-gray-800,
+.theme-80s .bg-gray-900 {
+    background-color: #120324c4 !important;
     border: 1px solid var(--neon-magenta) !important;
-    box-shadow: 0 0 10px var(--neon-magenta);
+    box-shadow: 0 0 10px rgba(255, 0, 255, 0.4);
 }
-.theme-80s h1, .theme-80s h2, .theme-80s h3, .theme-80s h4 {
+
+.theme-80s h1, .theme-80s h2, .theme-80s h3, .theme-80s h4, .theme-80s h5 {
     color: var(--neon-cyan) !important;
     text-shadow: 0 0 5px var(--neon-red), 0 0 10px var(--neon-cyan);
 }
+
+/* App Top Bar */
+.theme-80s .app-top-bar {
+    background-color: #0d0221e8 !important;
+    border: 1px solid var(--neon-magenta) !important;
+    box-shadow: 0 0 15px var(--neon-magenta) !important;
+}
+
+/* Tabs & Tab Buttons */
+.theme-80s #tab-bar {
+    border-bottom: 2px solid var(--neon-magenta) !important;
+}
+
+.theme-80s .tab-button {
+    color: var(--neon-cyan) !important;
+    border-bottom: 2px solid transparent !important;
+}
+
+.theme-80s .tab-button:hover,
+.theme-80s .tab-button.active,
+.theme-80s .tab-button.border-blue-500 {
+    color: var(--neon-yellow) !important;
+    border-bottom: 2px solid var(--neon-yellow) !important;
+    text-shadow: 0 0 10px var(--neon-yellow) !important;
+    box-shadow: none !important;
+}
+
+/* Buttons */
 .theme-80s button, .theme-80s [role="button"] {
     background: transparent !important;
     color: var(--neon-yellow) !important;
-    border: 2px solid var(--neon-yellow) !important;
+    border: 1px solid var(--neon-yellow) !important;
     border-radius: 0 !important;
     text-shadow: 0 0 5px var(--neon-yellow);
     box-shadow: inset 0 0 5px var(--neon-yellow), 0 0 10px var(--neon-yellow);
     transition: all 0.2s ease-in-out;
 }
+
 .theme-80s button:hover, .theme-80s [role="button"]:hover {
     background: var(--neon-yellow) !important;
     color: #000 !important;
     text-shadow: none;
     box-shadow: 0 0 20px var(--neon-yellow);
 }
+
+.theme-80s .theme-toggle-btn.active-theme-btn {
+    background: var(--neon-magenta) !important;
+    color: #000 !important;
+    border-color: var(--neon-magenta) !important;
+    text-shadow: none !important;
+    box-shadow: 0 0 20px var(--neon-magenta) !important;
+}
+
+/* Form Inputs, Selects, Textareas */
 .theme-80s textarea, .theme-80s select, .theme-80s input {
-    background-color: #28332940 !important;
+    background-color: #120324c4 !important;
     color: var(--neon-green) !important;
     border: 1px dashed var(--neon-cyan) !important;
     border-radius: 0 !important;
     text-shadow: 0 0 3px var(--neon-green);
-}
-.theme-80s .border, .theme-80s .border-t, .theme-80s .border-b, .theme-80s .border-l, .theme-80s .border-r {
-    border-color: var(--neon-magenta) !important;
-}
-/* Style for the select element (combo-box) */
-.theme-80s select {
-    background-color: #1a1a1a4c !important; /* Dark background */
-    color: var(--neon-green) !important; /* Neon green text */
-    border: 1px dashed var(--neon-cyan) !important; /* Dashed neon cyan border */
-    border-radius: 0 !important; /* Sharp corners */
-    text-shadow: 0 0 3px var(--neon-green); /* Text glow */
-    box-shadow: inset 0 0 5px var(--neon-cyan), 0 0 10px var(--neon-cyan); /* Inner and outer glow */
-    transition: all 0.2s ease-in-out; /* Smooth transitions for hover/focus */
+    box-shadow: inset 0 0 5px var(--neon-cyan);
 }
 
-/* Style for the select element when focused */
-.theme-80s select:focus {
-    outline: none !important; /* Remove default outline */
-    border-color: var(--neon-magenta) !important; /* Change border color on focus */
-    box-shadow: inset 0 0 8px var(--neon-magenta), 0 0 15px var(--neon-magenta) !important; /* Stronger glow on focus */
-}
-
-/* Style for the options within the select element */
 .theme-80s select option {
-    background-color: #0d0221 !important; /* Dark background for options */
-    color: var(--neon-yellow) !important; /* Neon yellow text for options */
-    text-shadow: 0 0 3px var(--neon-yellow); /* Text glow for options */
+    background-color: #0d0221 !important;
+    color: var(--neon-yellow) !important;
+    text-shadow: 0 0 3px var(--neon-yellow);
 }
 
-/* Style for hovered/selected options (browser dependent, may not work in all browsers) */
 .theme-80s select option:checked,
 .theme-80s select option:hover {
-    background-color: var(--neon-purple) !important; /* Highlight with neon purple on hover/selection */
-    color: #fff !important; /* White text for better contrast on highlight */
-    text-shadow: 0 0 5px #fff; /* White text glow on highlight */
+    background-color: var(--neon-purple) !important;
+    color: #fff !important;
 }
 
-.theme-80s .codehilite { background: #2ef0195b; color: var(--neon-green); border: 1px solid var(--neon-magenta); text-shadow: 0 0 3px var(--neon-green); }
-.theme-80s .codehilite .c { color: #888; text-shadow: none; } /* Comment */
-.theme-80s .codehilite .k { color: var(--neon-magenta); text-shadow: 0 0 5px var(--neon-magenta); } /* Keyword */
-.theme-80s .codehilite .o { color: var(--neon-cyan); text-shadow: 0 0 5px var(--neon-cyan); } /* Operator */
-.theme-80s .codehilite .s { color: var(--neon-yellow); text-shadow: 0 0 5px var(--neon-yellow); } /* String */
-.theme-80s .codehilite .n { color: var(--neon-green); } /* Name */
-.theme-80s .codehilite .na { color: var(--neon-cyan); } /* Name.Attribute */
-.theme-80s .codehilite .nb { color: #39ff14; font-weight: bold; } /* Name.Builtin */
-.theme-80s .codehilite .nc { color: var(--neon-yellow); text-decoration: underline; } /* Name.Class */
-.theme-80s .codehilite .nf { color: var(--neon-cyan); } /* Name.Function */
-.theme-80s .codehilite .m { color: var(--neon-yellow); } /* Literal.Number */
-.theme-80s .codehilite .p { color: #fff; text-shadow: none; } /* Punctuation */
-.theme-80s .codehilite .kt { color: #90be89; text-shadow: none; } /* Keyword.Type */
-.theme-80s .codehilite .cp { color: #b34067; text-shadow: none; } /* Comment.Preproc */
+/* Sliders */
+.theme-80s input[type="range"] {
+    accent-color: var(--neon-cyan) !important;
+}
 
+/* Context Editor */
+.theme-80s .context-editor-container {
+    background-color: #0d0221 !important;
+    border: 2px solid var(--neon-magenta) !important;
+    box-shadow: 0 0 20px var(--neon-magenta) !important;
+}
+
+.theme-80s .context-editor-turn {
+    background-color: #1a0538 !important;
+    border: 1px dashed var(--neon-cyan) !important;
+}
+
+/* Tool Discovery */
+.theme-80s .tool-discovery-container {
+    background-color: #170433 !important;
+    border: 1px dashed var(--neon-magenta) !important;
+    box-shadow: 0 0 10px var(--neon-magenta) !important;
+}
+
+.theme-80s .tool-discovery-heading {
+    color: var(--neon-cyan) !important;
+    text-shadow: 0 0 5px var(--neon-cyan) !important;
+}
+
+.theme-80s .tool-discovery-module-btn {
+    background-color: #240a4c !important;
+    color: var(--neon-yellow) !important;
+    border: 1px solid var(--neon-yellow) !important;
+    border-radius: 0 !important;
+    text-shadow: 0 0 5px var(--neon-yellow) !important;
+}
+
+.theme-80s .tool-discovery-item {
+    background-color: #120324 !important;
+    border: 1px solid var(--neon-cyan) !important;
+}
+
+/* Messages */
+.theme-80s .bg-blue-100,
+.theme-80s .dark\:bg-blue-900 {
+    background-color: #8609797c !important;
+    border: 1px solid var(--neon-magenta) !important;
+    box-shadow: 0 0 10px var(--neon-magenta) !important;
+}
+
+.theme-80s .assistant-message {
+    background-color: #40207a5d !important;
+    border: 1px solid var(--neon-cyan) !important;
+    box-shadow: 0 0 10px var(--neon-cyan) !important;
+}
+
+/* Thinking accordion */
+.theme-80s details.group\/think {
+    border-left: 2px solid var(--neon-yellow) !important;
+}
+
+.theme-80s details.group\/think summary {
+    color: var(--neon-yellow) !important;
+    text-shadow: 0 0 4px var(--neon-yellow) !important;
+}
+
+.theme-80s details.group\/think div {
+    color: var(--neon-gold) !important;
+    text-shadow: 0 0 3px var(--neon-gold) !important;
+}
+
+/* Tool Calls & Results */
+.theme-80s .assistant-message .bg-purple-50,
+.theme-80s .assistant-message .dark\:bg-purple-900\/50 {
+    background-color: #3b0944 !important;
+    border: 1px dashed var(--neon-purple) !important;
+}
+
+.theme-80s .bg-yellow-50,
+.theme-80s .dark\:bg-yellow-900\/50 {
+    background-color: #3b2a04 !important;
+    border: 1px solid var(--neon-yellow) !important;
+    box-shadow: 0 0 10px var(--neon-yellow) !important;
+}
 
 .theme-80s .markdown-content p {
-    color: var(--neon-green);
+    color: var(--neon-green) !important;
     text-shadow: 0 0 5px var(--neon-green), 0 0 3px var(--neon-green);
 }
-.theme-80s label {
-    color: var(--neon-gold) !important;
-    text-shadow: 0 0 5px var(--neon-yellow), 0 0 10px var(--neon-yellow);
-}
-.theme-80s strong {
-    color: var(--neon-gold) !important;
-    text-shadow: 0 0 5px var(--neon-yellow), 0 0 10px var(--neon-yellow);
-}
-.theme-80s span {
+
+.theme-80s label, .theme-80s strong, .theme-80s span {
     color: var(--neon-cyan) !important;
-    text-shadow: 0 0 5px var(--neon-cyan), 0 0 10px var(--neon-cyan);
+    text-shadow: 0 0 5px var(--neon-cyan);
 }
-.theme-80s li {
-    color: var(--neon-green) !important;
-    text-shadow: 0 0 5px var(--neon-green), 0 0 10px var(--neon-green);
-}
+
 .theme-80s pre {
     color: var(--neon-green) !important;
     text-shadow: 0 0 3px var(--neon-green), 0 0 6px var(--neon-green);
 }
-.theme-80s .bg-blue-100,
-.theme-80s .dark\:bg-blue-900 {
-    background-color: #8609797c !important;
-    border: 1px solid var(--neon-magenta) !important; /* Neon border */
-    box-shadow: 0 0 10px var(--neon-magenta) !important; /* Neon shadow */
+
+/* --- 80s Telemetry Mission Control Theme --- */
+.theme-80s .telemetry-dashboard-container {
+    background-color: #0d0221 !important;
+    border: 2px solid var(--neon-magenta) !important;
+    box-shadow: 0 0 20px var(--neon-magenta), inset 0 0 10px var(--neon-magenta) !important;
 }
+.theme-80s .telemetry-header,
+.theme-80s .telemetry-filter-bar {
+    background-color: #190538 !important;
+    border-color: var(--neon-magenta) !important;
+}
+.theme-80s .telemetry-panel {
+    background-color: #0f0326 !important;
+    border-color: var(--neon-magenta) !important;
+}
+.theme-80s .telemetry-stat-card {
+    background-color: #240a4c !important;
+    border-color: var(--neon-cyan) !important;
+    color: var(--neon-yellow) !important;
+    text-shadow: 0 0 5px var(--neon-yellow) !important;
+}
+.theme-80s .telemetry-thought-bubble {
+    background-color: #3b0944 !important;
+    border: 1px dashed var(--neon-yellow) !important;
+    border-left: 4px solid var(--neon-yellow) !important;
+    box-shadow: 0 0 10px var(--neon-yellow) !important;
+}
+.theme-80s .telemetry-thought-bubble .thought-text-content {
+    color: var(--neon-yellow) !important;
+    text-shadow: 0 0 4px var(--neon-yellow) !important;
+}
+.theme-80s .telemetry-output-bubble {
+    background-color: #043830 !important;
+    border: 1px dashed var(--neon-green) !important;
+    border-left: 4px solid var(--neon-green) !important;
+    box-shadow: 0 0 10px var(--neon-green) !important;
+}
+.theme-80s .telemetry-output-bubble .chunk-text-content {
+    color: var(--neon-green) !important;
+    text-shadow: 0 0 4px var(--neon-green) !important;
+}
+.theme-80s #telemetry-stream-feed,
+.theme-80s #telemetry-log,
+.theme-80s #agent-roster-list {
+    background-color: #0a011a !important;
+}
+

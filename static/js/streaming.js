@@ -2,6 +2,7 @@
 
 window.sseSources = {};
 window.sseConnectionTokens = {};
+window.activeInstanceId = null;
 
 /**
  * Connects to an SSE stream for a specific chat instance.
@@ -14,7 +15,7 @@ function connectSSE(instanceId, targetElementId) {
     if (!targetElement) {
         console.error(`SSE target element #${targetElementId} not found!`);
         const statusEl = document.getElementById(`status-${instanceId}`);
-        if(statusEl) statusEl.textContent = "Error: Could not find stream display area.";
+        if (statusEl) statusEl.textContent = "Error: Could not find stream display area.";
         enableChatInput(instanceId);
         return;
     }
@@ -70,6 +71,7 @@ function connectSSE(instanceId, targetElementId) {
     if (chatDisplay && !snapBtn) {
         snapBtn = document.createElement('button');
         snapBtn.id = `snap-bottom-${instanceId}`;
+        snapBtn.type = 'button';
         snapBtn.className = "fixed bottom-24 right-8 bg-blue-600 text-white p-2 rounded-full shadow-lg opacity-0 transition-opacity duration-300 hover:bg-blue-700 z-50";
         snapBtn.innerHTML = "↓";
         snapBtn.onclick = () => {
@@ -136,7 +138,6 @@ function connectSSE(instanceId, targetElementId) {
 
                 // Accumulate and Render
                 currentMessageContent += data.content;
-                // Use marked.parse to render the full accumulated Markdown
                 if (typeof marked !== 'undefined') {
                     proseTarget.innerHTML = marked.parse(currentMessageContent);
                 } else {
@@ -145,7 +146,6 @@ function connectSSE(instanceId, targetElementId) {
                 
                 if (timestampTarget) timestampTarget.textContent = 'Streaming...';
                 
-                // Apply Scroll if needed
                 if (shouldScroll && chatDisplay) {
                     chatDisplay.scrollTop = chatDisplay.scrollHeight;
                 }
@@ -165,13 +165,21 @@ function connectSSE(instanceId, targetElementId) {
                                 .then(res => res.json())
                                 .then(data => {
                                     if (data.status === 'success' && data.new_name) {
-                                        const tabBtn = document.getElementById(`tab-button-${instanceId}`);
-                                        if (tabBtn) tabBtn.textContent = data.new_name;
+                                        const tabNameEl = document.querySelector(`#tab-button-${instanceId} .tab-name`);
+                                        if (tabNameEl) {
+                                            tabNameEl.textContent = data.new_name;
+                                        }
+                                        const headerTitleEl = document.getElementById(`instance-header-title-${instanceId}`);
+                                        if (headerTitleEl) {
+                                            headerTitleEl.textContent = data.new_name;
+                                        }
+                                        if (typeof window.refreshSidebarConversations === 'function') {
+                                            window.refreshSidebarConversations(instanceId);
+                                        }
                                     }
                                 });
 
                             enableChatInput(instanceId);
-                            // Re-run scripts for new content
                             if (window.addCopyButtons) window.addCopyButtons(); 
                         });
                 } else {
@@ -181,7 +189,7 @@ function connectSSE(instanceId, targetElementId) {
             } else if (data.type === 'error') {
                 evtSource.close();
                 delete window.sseSources[instanceId];
-                targetElement.innerHTML = `<div class="mb-3"><div class="bg-red-100 text-red-700 p-3 rounded-lg border border-red-300 shadow"><strong>Error:</strong> ${data.content || 'Unknown stream error.'}</div></div>`;
+                targetElement.innerHTML = `<div class="mb-3"><div class="bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 p-3 rounded-lg border border-red-300 dark:border-red-700 shadow error-message-card"><strong>Error:</strong> ${data.content || 'Unknown stream error.'}</div></div>`;
                 enableChatInput(instanceId);
             }
         } catch (e) { console.error("Error processing SSE message:", e, event.data); }
@@ -190,7 +198,7 @@ function connectSSE(instanceId, targetElementId) {
     evtSource.onerror = function(err) {
         if (window.sseConnectionTokens[instanceId] !== token) { return; }
         console.error(`EventSource connection failed for ${instanceId}:`, err);
-        targetElement.innerHTML = `<div class="mb-3"><div class="bg-red-100 text-red-700 p-3 rounded-lg border border-red-300 shadow"><strong>Error:</strong> Stream connection failed.</div></div>`;
+        targetElement.innerHTML = `<div class="mb-3"><div class="bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 p-3 rounded-lg border border-red-300 dark:border-red-700 shadow error-message-card"><strong>Error:</strong> Stream connection failed.</div></div>`;
         if (window.sseSources[instanceId]) { window.sseSources[instanceId].close(); delete window.sseSources[instanceId]; }
         enableChatInput(instanceId);
     };
@@ -221,38 +229,54 @@ function disableChatInput(instanceId) {
 }
 
 /**
- * Adds a new tab button to the tab bar.
+ * Sets the active visual state for a conversation in the sidebar.
+ * @param {string} instanceId 
+ */
+function setActiveTab(instanceId) {
+    if (!instanceId) return;
+    window.activeInstanceId = instanceId;
+    document.querySelectorAll('#tab-bar .tab-button').forEach(b => {
+        b.classList.remove(
+            'active',
+            'bg-indigo-50',
+            'dark:bg-indigo-950/60',
+            'text-indigo-700',
+            'dark:text-indigo-200',
+            'font-semibold',
+            'border-l-2',
+            'border-indigo-500'
+        );
+        b.classList.add('text-gray-700', 'dark:text-gray-300', 'hover:bg-gray-100', 'dark:hover:bg-gray-800/70');
+    });
+    const activeButton = document.getElementById(`tab-button-${instanceId}`);
+    if (activeButton) {
+        activeButton.classList.remove('text-gray-700', 'dark:text-gray-300', 'hover:bg-gray-100', 'dark:hover:bg-gray-800/70');
+        activeButton.classList.add(
+            'active',
+            'bg-indigo-50',
+            'dark:bg-indigo-950/60',
+            'text-indigo-700',
+            'dark:text-indigo-200',
+            'font-semibold',
+            'border-l-2',
+            'border-indigo-500'
+        );
+    }
+}
+
+/**
+ * Legacy helper kept for compatibility if addTab is triggered; refreshes sidebar and selects instance.
  * @param {string} instanceId 
  * @param {string} name 
  */
 function addTabButton(instanceId, name) {
-    const tabBar = document.getElementById('tab-bar');
-    if (!tabBar || document.getElementById(`tab-button-container-${instanceId}`)) return;
-    const container = document.createElement('div');
-    container.id = `tab-button-container-${instanceId}`;
-    container.className = 'tab-button-container inline-block mr-1 mb-1';
-    container.innerHTML = `
-        <button id="tab-button-${instanceId}" class="py-2 px-4 border-b-2 border-transparent hover:border-blue-500 hover:text-blue-500 tab-button" hx-get="/chat/${instanceId}" hx-target="#chat-content-area" hx-swap="innerHTML" hx-indicator="#loading-indicator">${name}</button>
-        <button class="text-red-500 hover:text-red-700 ml-1 px-1 font-bold" title="Close Tab" hx-delete="/chat/${instanceId}/close" hx-target="closest .tab-button-container" hx-swap="outerHTML" hx-confirm="Close chat ${name}?">&times;</button>
-    `;
-    const newChatForm = document.getElementById('new-chat-form');
-    tabBar.insertBefore(container, newChatForm);
-    
-    // Auto-click the new tab after a short delay for HTMX to process the new buttons
-    setTimeout(() => {
-        const btn = document.getElementById(`tab-button-${instanceId}`);
-        if (btn) btn.click();
-    }, 50);
-}
-
-/**
- * Sets the active visual state for a tab.
- * @param {string} instanceId 
- */
-function setActiveTab(instanceId) {
-    document.querySelectorAll('#tab-bar .tab-button').forEach(b => b.classList.remove('active', 'border-blue-500', 'font-bold', 'text-blue-500'));
-    const activeButton = document.getElementById(`tab-button-${instanceId}`);
-    if (activeButton) activeButton.classList.add('active', 'border-blue-500', 'font-bold', 'text-blue-500');
+    window.activeInstanceId = instanceId;
+    if (typeof window.refreshSidebarConversations === 'function') {
+        window.refreshSidebarConversations(instanceId);
+    }
+    if (typeof htmx !== 'undefined') {
+        htmx.ajax('GET', `/chat/${instanceId}`, { target: '#chat-content-area', swap: 'innerHTML' });
+    }
 }
 
 // --- HTMX Global Event Listeners ---
@@ -270,36 +294,83 @@ document.body.addEventListener('htmx:afterOnLoad', function(event) {
     const triggerHeader = event.detail.xhr.getResponseHeader('HX-Trigger');
     if (triggerHeader) {
         try {
-            // First check if it's a raw string trigger or a JSON trigger
             let triggers;
             try {
                 triggers = JSON.parse(triggerHeader);
             } catch(e) {
-                // If not JSON, it might be a single event name string
                 triggers = {};
                 triggers[triggerHeader] = {};
             }
 
             for (const triggerName in triggers) {
-                const data = triggers[triggerName];
+                const data = triggers[triggerName] || {};
                 if (triggerName.startsWith('startSSE-')) {
                     connectSSE(triggerName.substring(9), data.target_id);
                 } else if (triggerName === 'addTab') {
                     addTabButton(data.id, data.name);
+                } else if (triggerName === 'setActiveInstance') {
+                    if (data.id) {
+                        setActiveTab(data.id);
+                    }
+                } else if (triggerName === 'refreshSidebar') {
+                    const targetActiveId = data.active_id || window.activeInstanceId;
+                    if (typeof window.refreshSidebarConversations === 'function') {
+                        window.refreshSidebarConversations(targetActiveId);
+                    }
+                } else if (triggerName === 'conversationArchived') {
+                    const archivedId = data.archived_id;
+                    const nextId = data.next_id;
+                    // Check if the archived conversation was currently displayed
+                    const currentDisplayed = document.getElementById(`chat-instance-${archivedId}`);
+                    if (currentDisplayed || window.activeInstanceId === archivedId) {
+                        if (nextId && typeof htmx !== 'undefined') {
+                            window.activeInstanceId = nextId;
+                            htmx.ajax('GET', `/chat/${nextId}`, { target: '#chat-content-area', swap: 'innerHTML' });
+                        } else {
+                            window.activeInstanceId = null;
+                            const contentArea = document.getElementById('chat-content-area');
+                            if (contentArea) {
+                                contentArea.innerHTML = `
+                                    <div class="flex flex-col items-center justify-center h-[60vh] text-center p-6 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
+                                        <div class="text-4xl mb-3">🏢</div>
+                                        <h2 class="text-lg font-bold text-gray-800 dark:text-gray-200">No Open Conversation Selected</h2>
+                                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-md">
+                                            Create a new conversation from the left sidebar, or reopen a closed session from the <strong>Closed / History</strong> drawer.
+                                        </p>
+                                    </div>
+                                `;
+                            }
+                        }
+                    }
+                } else if (triggerName === 'projectChanged') {
+                    const select = document.getElementById('project-root-select');
+                    if (select && typeof htmx !== 'undefined') {
+                        htmx.trigger(select, 'refreshProjectList');
+                    }
+                    if (typeof window.refreshSidebarConversations === 'function') {
+                        window.refreshSidebarConversations(window.activeInstanceId);
+                    }
                 } else if (triggerName === 'refreshProjectList') {
                     const select = document.getElementById('project-root-select');
                     if (select && typeof htmx !== 'undefined') {
                         htmx.trigger(select, 'refreshProjectList');
                     }
+                    if (typeof window.refreshSidebarConversations === 'function') {
+                        window.refreshSidebarConversations(window.activeInstanceId);
+                    }
                 }
             }
-        } catch (e) { console.error("Error parsing HX-Trigger JSON:", e); }
+        } catch (e) { console.error("Error processing HX-Trigger JSON:", e); }
     }
     
-    // Handle tab active state when a chat instance is loaded
-    const loadedContent = event.detail.elt;
-    if (loadedContent && loadedContent.id && loadedContent.id.startsWith('chat-instance-')) {
-        setActiveTab(loadedContent.id.substring(14));
+    // Handle tab active state when a chat instance is loaded directly
+    const contentArea = document.getElementById('chat-content-area');
+    if (contentArea) {
+        const instanceDiv = contentArea.querySelector('[id^="chat-instance-"]');
+        if (instanceDiv) {
+            const loadedId = instanceDiv.id.substring(14);
+            setActiveTab(loadedId);
+        }
     }
 });
 
